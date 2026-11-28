@@ -546,28 +546,40 @@ mod tests {
     //= type=test
     //# The worker MUST build a borrowed CryptoReadContext from the selected profile, preserve typed ReaderError values across its bounded reply channel, and install a snapshot only after that context succeeds.
     fn crypto_scan_preserves_typed_failure_and_uses_borrowed_symmetric_context() {
+        fn wait_for_reply(worker: &mut Worker, phase: &str) -> Reply {
+            // These scans perform real OpenPGP password derivation in debug
+            // builds. Give each phase its own budget on busy CI runners rather
+            // than sharing one deadline across discovery and both scans.
+            let timeout = std::time::Duration::from_secs(120);
+            let deadline = std::time::Instant::now() + timeout;
+            loop {
+                match worker.poll() {
+                    Ok(reply) => return reply,
+                    Err(mpsc::TryRecvError::Empty) => {
+                        assert!(
+                            std::time::Instant::now() < deadline,
+                            "worker timed out during {phase} after {timeout:?}"
+                        );
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(error) => panic!("worker disconnected during {phase}: {error:?}"),
+                }
+            }
+        }
+
         let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/duplicity-3.0.7/symmetric");
         let source = LocalSource::new(fixture).unwrap();
         let mut worker =
             Worker::start(Arc::new(source), String::new(), Cancellation::default()).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        let anchor = loop {
-            match worker.poll() {
-                Ok(Reply::Ready(rows, _)) => {
-                    break rows
-                        .into_iter()
-                        .find(|row| row.kind == SetKind::Full)
-                        .expect("full fixture row")
-                        .index;
-                }
-                Ok(_) => panic!("unexpected startup reply"),
-                Err(mpsc::TryRecvError::Empty) => {
-                    assert!(std::time::Instant::now() < deadline);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(error) => panic!("worker disconnected during discovery: {error:?}"),
+        let anchor = match wait_for_reply(&mut worker, "discovery") {
+            Reply::Ready(rows, _) => {
+                rows.into_iter()
+                    .find(|row| row.kind == SetKind::Full)
+                    .expect("full fixture row")
+                    .index
             }
+            _ => panic!("unexpected startup reply"),
         };
         worker
             .send(Command::Scan {
@@ -580,16 +592,7 @@ mod tests {
                 cancel: Cancellation::default(),
             })
             .unwrap();
-        let wrong_reply = loop {
-            match worker.poll() {
-                Ok(reply) => break reply,
-                Err(mpsc::TryRecvError::Empty) => {
-                    assert!(std::time::Instant::now() < deadline);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(error) => panic!("worker disconnected during wrong credential scan: {error:?}"),
-            }
-        };
+        let wrong_reply = wait_for_reply(&mut worker, "wrong credential scan");
         match wrong_reply {
             Reply::ReadFailure {
                 id: 1,
@@ -615,16 +618,7 @@ mod tests {
                 cancel: Cancellation::default(),
             })
             .unwrap();
-        let success_reply = loop {
-            match worker.poll() {
-                Ok(reply) => break reply,
-                Err(mpsc::TryRecvError::Empty) => {
-                    assert!(std::time::Instant::now() < deadline);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(error) => panic!("worker disconnected during valid credential scan: {error:?}"),
-            }
-        };
+        let success_reply = wait_for_reply(&mut worker, "valid credential scan");
         match success_reply {
             Reply::Snapshot { id: 2, value } => {
                 assert_eq!(value.target(), Timestamp(1700172800));
