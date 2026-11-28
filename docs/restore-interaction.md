@@ -179,20 +179,25 @@ from these frontend caps. No per-chunk progress callback is needed for this slic
 
 ## Acceptance before implementation completion
 
+The items below are satisfied by the acceptance slices recorded in the
+[TUI crate record](../crates/tui/README.md) and the per-slice acceptance plans;
+only frontend-controller proofs remain open (workstream 7).
+
 - [x] Coordinator and independent contract review of this profile/14 requirements.
-- [ ] Implement paired raw-OS CLI options, immutable requests and confirmation states.
-- [ ] Native CLI/state tests: bytes, bounds, missing/duplicate flags, invalid leaf,
+- [x] Implement paired raw-OS CLI options, immutable requests and confirmation states.
+- [x] Native CLI/state tests: bytes, bounds, missing/duplicate flags, invalid leaf,
       stale replies/previews, acknowledgment reset/mismatch/buffer draining and held
       Enter/single-character repeats; no writes without the complete confirmation.
-- [ ] Worker/result tests: one active operation, cancellation/publication race,
+- [x] Worker/result tests: one active operation, cancellation/publication race,
       all outcomes/warnings, uncertain candidate, result loss and controlled
       terminal-error request closure/draining/joining without channel deadlock,
       and output failure preserving a known typed result.
-- [ ] Original official snapshot restoration through the frontend worker with the
+- [x] Original official snapshot restoration through the frontend worker with the
       existing independent content/metadata oracles and backend profile constraints.
-- [ ] Real PTY test/smoke evidence: preview text/key sequence, filesystem publication,
+- [x] Real PTY test/smoke evidence: preview text/key sequence, filesystem publication,
       cancel/results, raw-byte names and terminal restoration.
-- [ ] Duvet implementation/test links and separately recorded controller proof scope.
+- [x] Duvet implementation/test links; the separately recorded frontend-controller
+      proof scope remains open (workstream 7).
 
 The native Linux backend already has separately reviewed integration/fault tests;
 that evidence remains distinct from these new frontend obligations. Complete

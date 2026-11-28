@@ -3,8 +3,8 @@
 Status: accepted specification; the credential prompt, bounded input/file
 handling, typed worker bridge, and Linux PTY acceptance cases are implemented.
 Local `cargo xtask ci` and portable checks pass. The Linux-gated executable
-PTY cases have not run on this macOS host; hosted Linux assurance remains
-pending.
+PTY cases pass hosted Linux CI in [run 43385750183](https://github.com/ajrudzitis/duplinaut/actions/runs/43385750183);
+Duvet Pages publication (on push to `main`) remains pending.
 
 ## Goal and bounded profile
 
@@ -201,9 +201,9 @@ provider and are not part of this OpenPGP prompt.
 - [x] Add real-executable Linux PTY cases for all three named profiles,
       wrong-passphrase/no-publication, queued-key quarantine, and prompt
       cancellation/terminal restoration.
-- [ ] Execute and pass the Linux-gated PTY cases, including signed-profile
-      publication, on hosted Linux.
+- [x] Execute and pass the Linux-gated PTY cases, including signed-profile
+      publication, on hosted Linux in [run 43385750183](https://github.com/ajrudzitis/duplinaut/actions/runs/43385750183).
 - [x] Complete targeted Duvet queries/full trace, full tests, formatting,
       strict Clippy and local assurance CI.
 - [x] Pass independent implementation/security review.
-- [ ] Pass hosted Linux assurance and Duvet Pages publication.
+- [ ] Pass Duvet Pages publication after merge to `main`.
