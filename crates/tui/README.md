@@ -1,7 +1,7 @@
 # duplicity-tui
 
 Read-only terminal history and snapshot browser for local directories and S3.
-Native Linux restoration is implemented as a software checkpoint with independent frontend acceptance pending. OpenPGP archive unlocking is implemented for the three recorded 3.0.7 profiles through an explicit no-echo credential prompt; hosted Linux acceptance remains pending.
+Native Linux restoration is implemented as a software checkpoint with independent frontend acceptance pending. OpenPGP archive unlocking is implemented for the three recorded 3.0.7 profiles through an explicit no-echo credential prompt; its Linux-gated PTY cases pass hosted Linux CI, with Duvet Pages publication (on push to `main`) and independent review still pending.
 
 ```sh
 cargo run -p duplicity-tui -- local /path/to/backup
@@ -138,8 +138,7 @@ anchor choice.
 - [x] Test one-shot RESTORE-UI-004 confirmation: the first Press Enter consumes and clears the armed acknowledgment, and a second Enter cannot confirm again; independent review and full macOS CI passed. This exercises the pure confirmation helper only; it does not test worker execution.
 - [x] Verify on macOS that ordinary local and S3 CLI configurations parse without a restore destination while native restore flags remain rejected; independent review and full CI passed. This is CLI parsing coverage only.
 - [x] Connect explicitly acknowledged selection to native Linux publication; use the existing SDK credential provider.
-- [ ] Test remaining display escaping, error and interaction paths.
-- [ ] Automate remaining terminal interaction, cancellation, resize and S3 frontend tests. The q-triggered and close-only active-restore and read-only-scan output-failure cases, plus the both-sinks case, are in place. Input-PTY hangup is a crossterm/OS trusted-boundary limitation (the browser hangs rather than erroring, so no clean acceptance case exists); live S3 frontend acceptance remains open.
+- [ ] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; the sole remaining event-loop gap is input-PTY hangup, tracked as a follow-up rather than an acceptance case. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
 
 See [requirements](../../docs/parsing-requirements.md) and the [machine ledger](../../docs/assurance.toml).
 
@@ -153,7 +152,7 @@ bucket-write path is exposed. Success or uncertainty disables further restores.
 - [x] Connect one acknowledged immutable request to the reviewed native backend.
 - [x] Add CLI/lifecycle/outcome and original three-date worker restoration tests.
 - [x] Record a real PTY smoke with raw-byte destination and terminal mode restoration.
-- [ ] Complete independent frontend software acceptance and formal controller proofs.
-- [ ] Add comprehensive terminal-loop fault injection, resize/cancel and live S3 tests.
+- [ ] Complete frontend controller proofs (workstream 7).
+- [ ] Run live S3 frontend acceptance (workstream 4).
 
 See [implementation evidence and bounds](../../docs/restore-interaction-implementation.md).
