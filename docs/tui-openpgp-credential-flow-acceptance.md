@@ -1,10 +1,13 @@
 # TUI OpenPGP credential-flow acceptance
 
-Status: accepted specification; the credential prompt, bounded input/file
+Status: accepted for the three named profiles; the credential prompt, bounded input/file
 handling, typed worker bridge, and Linux PTY acceptance cases are implemented.
 Local `cargo xtask ci` and portable checks pass. The Linux-gated executable
 PTY cases pass hosted Linux CI in [run 43385750183](https://github.com/ajrudzitis/duplinaut/actions/runs/43385750183);
-Duvet Pages publication (on push to `main`) remains pending.
+post-merge Linux assurance and Duvet Pages publication passed for `e5fe656` in
+[run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+The previously recorded independent implementation/security review remains
+separate from the later PR #1 fault-test review.
 
 ## Goal and bounded profile
 
@@ -206,4 +209,5 @@ provider and are not part of this OpenPGP prompt.
 - [x] Complete targeted Duvet queries/full trace, full tests, formatting,
       strict Clippy and local assurance CI.
 - [x] Pass independent implementation/security review.
-- [ ] Pass Duvet Pages publication after merge to `main`.
+- [x] Pass post-merge Linux assurance and Duvet Pages publication in
+      [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).

@@ -1,7 +1,10 @@
 # TUI close-only output-failure acceptance plan
 
-Status: the Linux-gated PTY case passed hosted Linux assurance; Duvet Pages
-publication and independent review remain pending. This case complements the
+Status: accepted. Post-merge Linux assurance and Duvet Pages publication passed
+in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480)
+for `e5fe656`. The [PR #1 scoped implementation review](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033)
+found no actionable defect in the fault-test changes; its documentation/scope
+feedback was addressed before merge. This case complements the
 accepted q-triggered active-restore output-failure evidence by proving that a
 closed stdout, with no keypress, drives cancellation and controlled shutdown on
 its own.
@@ -107,6 +110,10 @@ S3, or encrypted credentials. The backend receives the already-cancelled token
 before filesystem restore work begins; no claim is made about cancellation
 during an active filesystem syscall.
 
+Input-PTY hangup remains unresolved and is tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2); this acceptance does
+not establish safe cancellation, worker join, or result retention for input loss.
+
 ## Checklist
 
 - [x] Specify and implement the close-only output-failure case using the
@@ -116,5 +123,7 @@ during an active filesystem syscall.
       filesystem/source invariants.
 - [x] Focused/full Linux tests, formatting, strict Clippy and hosted Linux
       assurance (`cargo xtask ci`) pass in [run 43385750183](https://github.com/ajrudzitis/duplinaut/actions/runs/43385750183);
-      Duvet Pages publication runs only on push to `main` and remains pending.
-- [ ] Independent implementation review accepts the scoped evidence.
+      post-merge assurance and Duvet Pages publication passed in
+      [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+- [x] Independent implementation review accepts the scoped fault-test evidence;
+      see the PR #1 review linked above and the [closeout record](../crates/tui/README.md#browsing-and-restoration-closeout).

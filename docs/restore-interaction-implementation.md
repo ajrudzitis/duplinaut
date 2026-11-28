@@ -3,8 +3,10 @@
 The adopted [interaction contract](restore-interaction.md) preceded this software.
 The executable accepts paired raw-OS `--restore-parent` and `--restore-name` values
 for local and S 3 modes. No destination pair means browsing/read-only previews;
-there is no startup restoration, overwrite switch, destination editor, credential
-entry or bucket write. Parent/name byte limits and structural restrictions fail
+there is no startup restoration, overwrite switch, destination editor or bucket
+write. OpenPGP archive credentials use a separate explicit no-echo prompt before
+snapshot construction; see the [credential acceptance](tui-openpgp-credential-flow-acceptance.md).
+Parent/name byte limits and structural restrictions fail
 before copying destination values. OS argument storage remains trusted infrastructure.
 Public args_os, bounded-channel and crossterm key-kind documentation was consulted;
 the pinned Rust toolchain and crossterm 0.29.0 remain authoritative.
@@ -101,7 +103,14 @@ The frontend caps do not imply a total heap proof. Synchronous plan construction
 and kernel calls can block; no cancellation latency or fabricated progress estimate
 is promised. The executable performs no automatic receipt-file write or upload.
 
-## Evidence and pending assurance
+## Evidence and remaining assurance
+
+The bounded browsing/restoration experience is accepted at merged commit
+`e5fe656`. Post-merge Linux assurance and Duvet Pages publication passed in
+[run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+The [TUI closeout record](../crates/tui/README.md#browsing-and-restoration-closeout)
+collects the scoped implementation reviews and current acceptance slices.
+The counts below describe the original checkpoint tests, not the current suite total.
 
 Fifteen native library tests cover raw CLI bounds/pairs/flag-like values, acknowledgment
 reset and multi-iteration event drain, escaping limits, all typed outcomes,
@@ -120,15 +129,19 @@ the independent source oracle, including the escaped non-UTF-8 filename,
 21-entry/2,621,564-byte final snapshot and four-entry marked selection. Both pass
 full macOS CI; [the acceptance record](tui-readonly-pty-acceptance.md) retains the
 exact source identity and limits. This supplies read-only terminal interaction
-evidence; automated acceptance of executable `r` preview/acknowledgment/publication
-and comprehensive frontend acceptance remain pending.
+evidence. Automated executable `r` preview/acknowledgment/publication acceptance
+is separately recorded in the [successful restore PTY acceptance](tui-restore-success-pty-acceptance.md)
+and the current closeout record.
 
 The checked-in PTY smoke script exercises real rendering and key sequences with a
 non-UTF-8 destination leaf. It observes read-only/preparation/empty-confirmation
 no-write states, explicit acknowledgment publication and exact terminal mode
 restoration on exit. Its receipt names limitations; it is not exhaustive terminal
 fault injection, resize, cancellation-race or live S 3 testing. Pure channel/output
-fault tests and the active-restore shutdown-helper integration exercise lifecycle primitives; a complete injectable terminal-loop
-fault test and independently checked frontend state-machine/controller proofs remain
-pending. Backend fault/race/containment evidence is separately recorded and not
-replaced by frontend annotations. Independent software review is pending.
+fault tests and the active-restore shutdown-helper integration exercise lifecycle
+primitives. The accepted terminal-loop fault surface consists of the q-triggered, close-only, and both-sinks
+cases linked in the closeout record. [Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2)
+remains unresolved, with no demonstrated safe cancellation, worker join, or
+result retention for input loss. Frontend state-machine/controller proofs remain
+workstream 7 and live S3 acceptance workstream 4. Backend fault/race/containment
+evidence is separately recorded and not replaced by frontend annotations.

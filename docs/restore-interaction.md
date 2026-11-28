@@ -4,8 +4,11 @@ Adopted profile, written and independently reviewed before frontend restoration 
 canonical normative requirements are RESTORE-UI-001 through RESTORE-UI-014 in
 [parsing requirements](parsing-requirements.md#native-terminal-restoration-interaction).
 This profile composes the reviewed [read-only selection](restore-plan.md) with
-the adopted [native Linux backend](restore-linux-implementation.md). Its frontend
-implementation, interaction tests and formal state-machine evidence are pending.
+the adopted [native Linux backend](restore-linux-implementation.md). Its bounded
+frontend implementation and interaction acceptance are complete; the
+[closeout record](../crates/tui/README.md#browsing-and-restoration-closeout)
+links review, Linux assurance, Duvet publication, and the input-hangup follow-up.
+Formal frontend state-machine/controller evidence remains workstream 7.
 Existing backend native acceptance does not establish frontend acceptance.
 
 ## Initial destination configuration

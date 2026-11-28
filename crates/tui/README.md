@@ -1,7 +1,7 @@
 # duplicity-tui
 
 Read-only terminal history and snapshot browser for local directories and S3.
-Native Linux restoration is implemented as a software checkpoint with independent frontend acceptance pending. OpenPGP archive unlocking is implemented for the three recorded 3.0.7 profiles through an explicit no-echo credential prompt; its Linux-gated PTY cases pass hosted Linux CI, with Duvet Pages publication (on push to `main`) and independent review still pending.
+Native Linux restoration and OpenPGP archive unlocking for the three recorded 3.0.7 profiles are accepted for the bounded browsing/restoration scope. The archive-unlock prompt is explicit and does not echo passphrases. See the [closeout record](#browsing-and-restoration-closeout) for review, hosted assurance, publication, and remaining limitations.
 
 ```sh
 cargo run -p duplicity-tui -- local /path/to/backup
@@ -100,13 +100,35 @@ anchor choice.
 
 | Component | Specification review | Implementation | Proof | Integration tests | Independent acceptance |
 | --- | --- | --- | --- | --- | --- |
-| Browser and restore flow | Browse requirements written; restore interaction adopted before implementation | Read-only browsing and native Linux restore work; acceptance pending | Component proofs remain separate; display/I/O trusted | Escaping/CLI tests, official worker preview checks, and Unix PTY history/chain/preview, scan-cancellation, and q-triggered output-failure cases pass | Pending |
+| Browser and restore flow | Browse requirements written; restore interaction adopted before implementation | Bounded browsing, OpenPGP unlocking, and native Linux restore accepted | Controller proofs remain workstream 7; display/I/O trusted | Official-fixture previews, publication, credentials, cancellation, resize, and scoped output-failure PTY cases pass | Scoped reviews recorded; post-merge Linux assurance and Duvet publication passed |
+
+## Browsing and restoration closeout
+
+Workstream 1 is complete for the documented bounded profile at merged commit
+`e5fe656007102a77ea9bb513f58ab5d2061c32f7`. Linux `cargo xtask ci` and the
+separate **Publish Duvet report** job both passed in
+[run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+The [PR #1 implementation review](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033)
+accepted the scoped fault-test changes; its documentation/scope feedback was
+addressed before merge. The fault-test implementation is unchanged from reviewed
+head `126a60d`. Credential-flow implementation/security review is separately
+recorded in the [credential acceptance](../../docs/tui-openpgp-credential-flow-acceptance.md).
+Earlier per-slice reviews and native evidence remain linked below.
+
+This closes browsing, byte-preserving selection, read-only and executable
+previews, explicit native Linux publication, the three named OpenPGP unlock
+profiles, and the recorded cancellation, resize, and output-failure cases.
+[Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) remains an
+unresolved follow-up: safe cancellation, worker join, and result retention are
+not demonstrated for input loss. Live S3 acceptance remains workstream 4 and
+frontend controller proofs workstream 7. These are not reopened workstream 1
+finish conditions; no exhaustive event, platform, or crypto-profile claim is made.
 
 - [x] Create the executable crate with no unsupported feature claims.
 - [x] Escape terminal controls, non-ASCII bytes and literal escapes while retaining original path identity; native tests pass.
 - [x] Implement metadata history, explicit anchors/dates, volume-scan disclosure and byte-preserving snapshot navigation.
 - [x] Implement byte-preserving selection and bounded restore previews; independently review the read-only flow.
-- [x] Add focused official-fixture worker checks for RESTORE-UI-003 whole-snapshot and marked-preview details; both portable preview tests pass on macOS, independent review and full CI passed. The marked case only prepares a preview and does not publish; broader frontend acceptance remains pending.
+- [x] Add focused official-fixture worker checks for RESTORE-UI-003 whole-snapshot and marked-preview details; both portable preview tests pass on macOS, independent review and full CI passed. The marked case only prepares a preview and does not publish; later frontend publication acceptance is separately recorded in the closeout above.
 - [x] Test the RESTORE-UI-002 out-of-range selection error through the worker preview path, including absence of a destination; independent review and full macOS CI passed. This covers one invalid-plan path only.
 - [x] Test the RESTORE-UI-011 1,025 repeated valid-root preview limit, confirming rejection before deduplication and no destination; independent review and full macOS CI passed. This covers only the root-count bound.
 - [x] Test the configured 20 MiB preview-text cap at the exact boundary: exact-limit appends succeed, and a one-byte overflow is rejected without changing the existing text; independent review and full macOS CI passed. This covers preview-text growth only.
@@ -124,9 +146,9 @@ anchor choice.
 - [x] Accept active preview abandonment: Esc/`q` cancels the exact Prepare token; a matching late successful Preview is discarded without arming confirmation or sending Execute. Synthetic frontend state only; this does not prove real-terminal input delivery or backend cancellation. Local portable TUI tests, Duvet trace, formatting, strict Clippy, and review passed; hosted Linux assurance (`cargo xtask ci`), Duvet artifact upload, and Pages publication passed in [run 41871608268](https://github.com/ajrudzitis/duplinaut/actions/runs/41871608268). See [`docs/tui-preview-abandonment-acceptance.md`](../../docs/tui-preview-abandonment-acceptance.md).
 - [x] Accept failed executable-preview replies: matching IDs clear active state; stale IDs do not; the failed preview stays unarmed and idle-path Enter cannot Execute. Synthetic frontend state only; no backend/PTY evidence is claimed. Local portable TUI tests, Duvet trace, formatting, strict Clippy, and review passed; hosted Linux assurance (`cargo xtask ci`), Duvet artifact upload, and Pages publication passed in [run 41871608268](https://github.com/ajrudzitis/duplinaut/actions/runs/41871608268). See [`docs/tui-preview-error-acceptance.md`](../../docs/tui-preview-error-acceptance.md).
 - [x] Accept active-restore output failure in a Linux split-PTY case: close stdout, then send `q` to cancel the exact Execute token; the changed-status redraw fails and ends the UI. Retain the real backend's typed `Unpublished(Cancelled)` result and stderr fallback. No syscall-interruption or successful screen/cursor-restoration claim. Independent review, Linux `cargo xtask ci`, and Duvet Pages passed in [run 41886697516](https://github.com/ajrudzitis/duplinaut/actions/runs/41886697516). See [`docs/tui-active-restore-output-failure-acceptance.md`](../../docs/tui-active-restore-output-failure-acceptance.md).
-- [ ] Accept close-only active-restore output failure through a Linux split-PTY case: close stdout and send no key; the next periodic redraw fails and itself cancels the exact Execute token, drives controlled teardown, and retains the typed result and stderr fallback. Hosted Linux assurance (`cargo xtask ci`) passed in [run 43385750183](https://github.com/ajrudzitis/duplinaut/actions/runs/43385750183); Duvet Pages publication (on push to `main`) and independent review remain pending. See [`docs/tui-close-only-output-failure-acceptance.md`](../../docs/tui-close-only-output-failure-acceptance.md).
-- [ ] Accept close-only read-only-scan output failure: close stdout with no keypress during a held scan; the next periodic redraw fails and itself cancels the exact scan token, drives controlled teardown, and restores the input terminal. The macOS portable test and hosted Linux assurance (`cargo xtask ci`) pass in [run 43564648218](https://github.com/ajrudzitis/duplinaut/actions/runs/43564648218); Duvet Pages publication (on push to `main`) and independent review remain pending. See [`docs/tui-close-only-scan-output-failure-acceptance.md`](../../docs/tui-close-only-scan-output-failure-acceptance.md).
-- [ ] Accept active-restore output failure with both stdout and stderr unavailable: close stdout and give the child `/dev/full` stderr; `q` cancels the exact Execute token, the redraw fails, and the fallback report also fails while the typed `Unpublished(Cancelled)` result is retained. Hosted Linux assurance (`cargo xtask ci`) passes in [run 43564648218](https://github.com/ajrudzitis/duplinaut/actions/runs/43564648218); Duvet Pages publication (on push to `main`) and independent review remain pending. See [`docs/tui-both-sinks-output-failure-acceptance.md`](../../docs/tui-both-sinks-output-failure-acceptance.md).
+- [x] Accept close-only active-restore output failure through a Linux split-PTY case: close stdout and send no key; the next periodic redraw fails and itself cancels the exact Execute token, drives controlled teardown, and retains the typed result and stderr fallback. Scoped review is recorded above; post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See [`docs/tui-close-only-output-failure-acceptance.md`](../../docs/tui-close-only-output-failure-acceptance.md).
+- [x] Accept close-only read-only-scan output failure: close stdout with no keypress during a held scan; the next periodic redraw fails and itself cancels the exact scan token, drives controlled teardown, and restores the input terminal. The portable macOS test passed; scoped review is recorded above, and post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See [`docs/tui-close-only-scan-output-failure-acceptance.md`](../../docs/tui-close-only-scan-output-failure-acceptance.md).
+- [x] Accept active-restore output failure with both stdout and stderr unavailable: close stdout and give the child `/dev/full` stderr; `q` cancels the exact Execute token, the redraw fails, and the fallback report also fails while the typed `Unpublished(Cancelled)` result is retained. Scoped review is recorded above; post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See [`docs/tui-both-sinks-output-failure-acceptance.md`](../../docs/tui-both-sinks-output-failure-acceptance.md).
 - [x] Accept successful restore through the production Linux executable/browser PTY: exact `restore` acknowledgment, one Execute, visible Published result, and complete official plain final-snapshot tree/oracle comparison (symlink mtime excluded). Local TUI checks, Duvet trace, and independent implementation review passed; Linux `cargo xtask ci`, artifact upload, and Duvet Pages deployment passed in [run 41886697516](https://github.com/ajrudzitis/duplinaut/actions/runs/41886697516). See [`docs/tui-restore-success-pty-acceptance.md`](../../docs/tui-restore-success-pty-acceptance.md).
 - [x] Accept one RESTORE-UI-010 raw destination identity case through a production Linux PTY: raw control/backslash/non-UTF-8 leaf bytes remain exact in filesystem identity and render as reversible escapes in preview and Published receipt. Local TUI checks, Duvet trace, and independent review passed; Linux `cargo xtask ci`, artifact upload, and Duvet Pages deployment passed in [run 41892380922](https://github.com/ajrudzitis/duplinaut/actions/runs/41892380922). See [`docs/tui-raw-identity-pty-acceptance.md`](../../docs/tui-raw-identity-pty-acceptance.md).
 - [x] Accept executable-preview resizing through a Linux production PTY: 40x240 -> 18x96 -> 40x240 fresh frames, scroll-accessible preview details, retained armed acknowledgment, no Execute, and Esc cleanup. The Linux-gated test executed as part of full assurance and Duvet Pages publication in [run 41905441225](https://github.com/ajrudzitis/duplinaut/actions/runs/41905441225). This proves the listed local plain-fixture preview flow only; it does not execute restoration or establish publication/controller behavior. See [`docs/tui-executable-preview-resize-acceptance.md`](../../docs/tui-executable-preview-resize-acceptance.md).
@@ -138,11 +160,11 @@ anchor choice.
 - [x] Test one-shot RESTORE-UI-004 confirmation: the first Press Enter consumes and clears the armed acknowledgment, and a second Enter cannot confirm again; independent review and full macOS CI passed. This exercises the pure confirmation helper only; it does not test worker execution.
 - [x] Verify on macOS that ordinary local and S3 CLI configurations parse without a restore destination while native restore flags remain rejected; independent review and full CI passed. This is CLI parsing coverage only.
 - [x] Connect explicitly acknowledged selection to native Linux publication; use the existing SDK credential provider.
-- [ ] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; the sole remaining event-loop gap is input-PTY hangup, tracked as a follow-up rather than an acceptance case. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
+- [x] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; input-PTY hangup is tracked in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) rather than accepted coverage. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
 
 See [requirements](../../docs/parsing-requirements.md) and the [machine ledger](../../docs/assurance.toml).
 
-Native Linux restoration now has an isolated working software checkpoint. Start
+Native Linux restoration is accepted for the bounded profile above. Start
 with paired `--restore-parent PARENT --restore-name LEAF`; `r` freezes a preview,
 then type `restore` and press Enter. `p` remains read-only. Active q/Esc cancels
 and waits for a typed outcome; q again after completion exits. No overwrite or

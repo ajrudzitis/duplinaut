@@ -1,7 +1,11 @@
 # TUI close-only read-only-scan output-failure acceptance plan
 
-Status: implementation, macOS portable test, and hosted Linux assurance are
-complete; Duvet Pages publication and independent review remain pending. This
+Status: accepted. The portable macOS test passed; post-merge Linux assurance
+and Duvet Pages publication passed in
+[run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480)
+for `e5fe656`. The [PR #1 scoped implementation review](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033)
+found no actionable defect in the fault-test changes; its documentation/scope
+feedback was addressed before merge. This
 complements the accepted q-triggered read-only-scan output-failure case by
 proving that a closed stdout, with no keypress, drives cancellation and
 controlled shutdown on its own.
@@ -65,6 +69,10 @@ fixed cancellation latency, syscall interruption, S3, or formal controller
 proofs. The scan cancellation wait is cooperative; no fixed cancellation
 latency is claimed.
 
+Input-PTY hangup remains unresolved and is tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2); safe cancellation,
+worker join, and result retention are not demonstrated for input loss.
+
 ## Checklist
 
 - [x] Specify and implement the close-only read-only-scan case using the
@@ -73,5 +81,7 @@ latency is claimed.
       fault, teardown fault fields, terminal restoration, and source/working
       directory invariants; the macOS portable test passes.
 - [x] Hosted Linux assurance (`cargo xtask ci`) passes in [run 43564648218](https://github.com/ajrudzitis/duplinaut/actions/runs/43564648218);
-      Duvet Pages publication runs only on push to `main` and remains pending.
-- [ ] Independent implementation review accepts the scoped evidence.
+      post-merge assurance and Duvet Pages publication passed in
+      [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+- [x] Independent implementation review accepts the scoped fault-test evidence;
+      see the PR #1 review linked above and the [closeout record](../crates/tui/README.md#browsing-and-restoration-closeout).

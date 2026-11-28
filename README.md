@@ -32,8 +32,8 @@
 | Chain planning | 17 strict obligations pass for exact selection/errors and descriptor provenance; verified selected-position accessor; six official naming profiles | Complete-core acceptance and standard slice iterator semantics |
 | Snapshot reconstruction | Three official backup dates match byte paths, contents and metadata; immutable prior-set delta bases; transactional failures | Controller/resource proofs and chain integration |
 | Multipart assembly | Official snapshot/delta source oracles; bounded ordered parts; provisional output and sticky failure tests | Formal refinement and footer-bearing/encrypted queued replay |
-| Repository browser and restore | Metadata-only catalog and identity-bound plain/gzip reconstruction; byte-preserving selection and reviewed native Linux publication; official three-date oracles | Frontend publication integration and controller proofs |
-| Terminal interface | Local/S3 history and explicit full-scan browsing; byte-safe selection; reviewed worker-owned restore publication; automated official-chain PTY scan/read-only previews; bounded no-echo OpenPGP archive-unlock flow; q-triggered/close-only/both-sinks output-failure cases; manual PTY restore evidence | Credential-flow Duvet Pages publication, input-PTY hangup follow-up, controller proofs, live S3 |
+| Repository browser and restore | Metadata-only catalog and identity-bound reconstruction; byte-preserving selection and reviewed worker-owned native Linux publication; official three-date oracles | Reader and frontend controller proofs |
+| Terminal interface | Accepted bounded browsing/restore flows; automated official-chain PTY browsing, preview and restore cases; no-echo OpenPGP archive unlocking; q-triggered/close-only/both-sinks output-failure cases | [Input-PTY hangup follow-up](https://github.com/ajrudzitis/duplinaut/issues/2), controller proofs, live S3 |
 
 The [parsing requirements](docs/parsing-requirements.md) were written in RFC 2119/8174 language and independently reviewed **before implementation**. Public documentation leads format research; immutable official-source references and producer evidence resolve ambiguities.
 
@@ -76,39 +76,45 @@ cargo xtask ci           # Full acceptance checks
 
 ## Remaining workstreams
 
-The detailed **281-item milestone and evidence history** remains available in [docs/milestone-history.md](docs/milestone-history.md), preserved verbatim. The project has completed and reviewed substantial parser, state, delta, multipart, reader, S3-adapter, OpenPGP, Linux restore, and terminal acceptance slices. The items below describe the remaining outcomes; they do not reopen completed history entries.
+The detailed milestone and evidence history remains available in [docs/milestone-history.md](docs/milestone-history.md). The project has completed and reviewed substantial parser, state, delta, multipart, reader, S3-adapter, OpenPGP, Linux restore, and terminal acceptance slices. Item 1 is retained as a completed checkpoint; the other items describe remaining outcomes and do not reopen completed history entries.
 
 ### Near-term product and release scope
 
-1. **Finish the browsing and restoration experience.**
-   **Status:** Catalog browsing, selection, preview, worker-owned restore publication, and multiple PTY acceptance cases exist. The bounded no-echo OpenPGP credential flow is implemented and its Linux-gated PTY cases pass hosted Linux CI. Interactive fault coverage now covers q-triggered and close-only stdout failure (active restore and read-only scan) and both stdout+stderr unavailable. Input-PTY hangup is tracked as a follow-up rather than accepted coverage: a crossterm/OS trusted boundary (the browser hangs, not errors), so no safe cancellation, worker join, or result retention is demonstrated.
-   **Finish condition:** Complete the documented user flows and their required acceptance tests — credential handling and the event-loop failure cases are now implemented and pass hosted CI — record input-PTY hangup as a tracked follow-up, and record Duvet Pages publication and independent review after merge. See [capabilities](docs/capabilities.md), the [TUI crate record](crates/tui/README.md), and [restore interaction](docs/restore-interaction.md).
+1. **Finish the browsing and restoration experience — complete.**
+   **Status:** The documented bounded flows are implemented and accepted: catalog browsing, byte-preserving selection, preview, explicit worker-owned Linux restoration, no-echo OpenPGP unlocking for the three recorded 3.0.7 profiles, cancellation, resizing, and the scoped output-failure cases. Post-merge Linux assurance and Duvet Pages publication passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480) for `e5fe656`; the [TUI acceptance record](crates/tui/README.md#browsing-and-restoration-closeout) links the scoped review and evidence.
+   **Scope retained:** [Input-PTY hangup handling](https://github.com/ajrudzitis/duplinaut/issues/2) is an unresolved follow-up, with no demonstrated safe cancellation, worker join, or result retention for input loss. Live S3 remains workstream 4 and controller assurance workstream 7. Completion does not claim exhaustive terminal-event coverage. See [capabilities](docs/capabilities.md) and [restore interaction](docs/restore-interaction.md).
 
 2. **Publish a bounded compatibility contract.**
+   **Tracking:** [issue #3](https://github.com/ajrudzitis/duplinaut/issues/3).
    **Status:** Official fixtures and reader tests cover several Duplicity releases and 3.0.7 plain, encrypted, signed, historical-name, and adversarial cases. The broader producer matrix is not complete.
    **Finish condition:** Declare which producer versions and profiles the release supports; provide official fixture/native evidence or explicit rejection behavior for each declared profile. This does not require every cross-product of producer version, filename form, cipher, signature, and volume layout. See [capabilities](docs/capabilities.md), [official fixture records](tests/fixtures/README.md), and the [producer guide](tests/producer/README.md).
 
 ### Validation and external prerequisites
 
 3. **Complete hosted validation for locally complete milestones.**
+   **Tracking:** [issue #4](https://github.com/ajrudzitis/duplinaut/issues/4).
    **Status:** Many items pass local `cargo xtask ci` and independent review, while their history entries still await hosted Linux assurance and/or Duvet Pages results.
-   **Finish condition:** Reconcile each locally complete acceptance with successful required hosted jobs and update its evidence record. The current push is awaiting explicit approval to publish intentionally public fixture keys; that approval is an external release prerequisite, not an implementation task. See the [assurance workflow](.github/workflows/assurance.yml) and [milestone history](docs/milestone-history.md).
+   **Finish condition:** Reconcile each locally complete acceptance with successful required hosted jobs and update its evidence record. The browsing/restoration merge has passed assurance and Pages publication; other historical pending entries require their own evidence reconciliation. See the [assurance workflow](.github/workflows/assurance.yml) and [milestone history](docs/milestone-history.md).
 
 4. **Run the live S3 acceptance against an approved mirror.**
+   **Tracking:** [issue #5](https://github.com/ajrudzitis/duplinaut/issues/5).
    **Status:** The offline-safe, default-off harness and its hosted checks pass. No live bucket read has been performed.
    **Finish condition:** Obtain approved read-only credentials, bucket/region/prefix, and the captured object identity inventory; run the opt-in test and record the exact snapshot/open-set result. Credentials and mirror access are external prerequisites. See the [live S3 acceptance plan](docs/live-s3-reader-acceptance.md).
 
 ### Longer-horizon assurance gaps
 
 5. **Close the prioritized parser and chain-planning proof gaps.**
+   **Tracking:** [issue #6](https://github.com/ajrudzitis/duplinaut/issues/6).
    **Status:** Many parser/helper and chain-selection contracts are verified, but complete filename/controller refinement and standard slice-iterator semantics remain open.
    **Finish condition:** Identify the release-critical remaining grammar, error-routing, and chain-planning claims; add bounded accepted gates and pass the full local acceptance suite. The scope is the project-owned contract and adapter, not proof of Vest, Rust standard-library iterator internals, or every conceivable malformed input combination. See the [requirements](docs/parsing-requirements.md), [assurance status](docs/README.md), and [assurance ledger](docs/assurance.toml).
 
 6. **Finish reader orchestration and resource-accounting assurance.**
+   **Tracking:** [issue #7](https://github.com/ajrudzitis/duplinaut/issues/7).
    **Status:** Source identity, budgets, ordered scanning, cancellation handoffs, and selected-set projections have several verified or tested slices. Complete reader-controller refinement, aggregate accounting, and some backend identity/cancellation guarantees remain open.
    **Finish condition:** Define and accept the remaining project-owned source-to-snapshot invariants, including the required resource and failure/cancellation boundaries, or explicitly retain each external operation as a trusted boundary. Do not infer a global heap or cancellation-latency guarantee from local budget tests. See [reader orchestration](docs/reader-orchestration.md) and the [assurance ledger](docs/assurance.toml).
 
 7. **Complete restoration and frontend controller assurance.**
+   **Tracking:** [issue #8](https://github.com/ajrudzitis/duplinaut/issues/8).
    **Status:** Native Linux publication and bounded PTY flows are implemented and tested; traversal/fact provenance, parent-FD mapping, syscall/controller refinement, and comprehensive TUI event-loop coverage remain incomplete.
    **Finish condition:** Accept the remaining required restore and frontend controller slices with their native fault/interaction tests and bounded proofs. This is project-level refinement, not proof of the kernel, libc, filesystem implementation, or every platform/filesystem combination. See [Linux restore boundaries](docs/restore-linux.md), the [restore plan](docs/restore-plan.md), [read-only PTY acceptance](docs/tui-readonly-pty-acceptance.md), and [resize acceptance](docs/tui-executable-preview-resize-acceptance.md).
 

@@ -1,7 +1,10 @@
 # TUI both-output-sinks output-failure acceptance plan
 
-Status: implementation and hosted Linux assurance are complete; Duvet Pages
-publication and independent review remain pending. This complements the accepted
+Status: accepted. Post-merge Linux assurance and Duvet Pages publication passed
+in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480)
+for `e5fe656`. The [PR #1 scoped implementation review](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033)
+found no actionable defect in the fault-test changes; its documentation/scope
+feedback was addressed before merge. This complements the accepted
 active-restore output-failure case by making the fallback output sink fail too,
 proving the typed result is still retained.
 
@@ -31,7 +34,7 @@ Use the same split-PTY arrangement as the
 separate input and output PTYs, `FD_CLOEXEC` on the parent masters, a child-side
 `safe nix::unistd::setsid()`, and an assertion that `/dev/tty` cannot be opened
 while stdin remains a TTY. Instead of a captured stderr pipe, the child's stderr
-is `Stdio::from(File::open("/dev/full"))`, so every fallback write returns
+is opened write-only with `OpenOptions` and passed through `Stdio`, so every fallback write returns
 `ENOSPC`. Keep the official plain fixture, a test-owned destination, bounded IPC
 markers, deadlines, and the existing exact-Execute worker gate.
 
@@ -80,13 +83,13 @@ output, fatal signals, crashes, fixed cancellation latency, syscall
 interruption, publication races, S3, or encrypted credentials. The backend
 receives the already-cancelled token before filesystem restore work begins.
 
-Input-PTY failure is excluded because it is a trusted-boundary limitation, not a
-testable controlled-shutdown case: closing the input PTY master hangs up the
+Input-PTY failure is an unresolved follow-up tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2): closing the input PTY master hangs up the
 child's stdin, and pinned crossterm 0.29's tty poll reports only `POLLHUP`
 (never `POLLIN`) after the hangup, so its `event::poll` busy-spins and
 `event::read` never returns; the browser hangs instead of returning an input
-error. A real terminal close is handled by the operating system via `SIGHUP`
-rather than a clean input-error path.
+error. Real-terminal `SIGHUP` delivery does not demonstrate controlled
+cancellation, worker join, or result retention for that input-loss scenario.
 
 ## Checklist
 
@@ -97,5 +100,7 @@ rather than a clean input-error path.
       filesystem/source invariants.
 - [x] Focused/full Linux tests, strict TUI Clippy and hosted Linux assurance
       (`cargo xtask ci`) pass in [run 43564648218](https://github.com/ajrudzitis/duplinaut/actions/runs/43564648218);
-      Duvet Pages publication runs only on push to `main` and remains pending.
-- [ ] Independent implementation review accepts the scoped evidence.
+      post-merge assurance and Duvet Pages publication passed in
+      [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480).
+- [x] Independent implementation review accepts the scoped fault-test evidence;
+      see the PR #1 review linked above and the [closeout record](../crates/tui/README.md#browsing-and-restoration-closeout).
