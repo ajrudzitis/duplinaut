@@ -105,8 +105,8 @@ The detailed milestone and evidence history remains available in [docs/milestone
 
 5. **Close the prioritized parser and chain-planning proof gaps.**
    **Tracking:** [issue #6](https://github.com/ajrudzitis/duplinaut/issues/6).
-   **Status:** Many parser/helper and chain-selection contracts are verified, but complete filename/controller refinement and standard slice-iterator semantics remain open.
-   **Finish condition:** Identify the release-critical remaining grammar, error-routing, and chain-planning claims; add bounded accepted gates and pass the full local acceptance suite. The scope is the project-owned contract and adapter, not proof of Vest, Rust standard-library iterator internals, or every conceivable malformed input combination. See the [requirements](docs/parsing-requirements.md), [assurance status](docs/README.md), and [assurance ledger](docs/assurance.toml).
+   **Status:** Many parser/helper and chain-selection contracts are verified, but complete filename/controller refinement and standard slice-iterator semantics remain open. The [parser and chain-planning assurance plan](docs/parser-chain-assurance-plan.md) is the first criterion: a finite requirement-to-symbol obligation table resolving the three composition surfaces (filename, tar header, chain/descriptor bridge) with explicit proof/test status and named external assumptions. It does not by itself close the issue.
+   **Finish condition:** Identify the release-critical remaining grammar, error-routing, and chain-planning claims; add bounded accepted gates and pass the full local acceptance suite. The scope is the project-owned contract and adapter, not proof of Vest, Rust standard-library iterator internals, or every conceivable malformed input combination. See the [requirements](docs/parsing-requirements.md), [assurance plan](docs/parser-chain-assurance-plan.md), [assurance status](docs/README.md), and [assurance ledger](docs/assurance.toml).
 
 6. **Finish reader orchestration and resource-accounting assurance.**
    **Tracking:** [issue #7](https://github.com/ajrudzitis/duplinaut/issues/7).
