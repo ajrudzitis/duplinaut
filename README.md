@@ -110,8 +110,8 @@ The detailed milestone and evidence history remains available in [docs/milestone
 
 6. **Finish reader orchestration and resource-accounting assurance.**
    **Tracking:** [issue #7](https://github.com/ajrudzitis/duplinaut/issues/7).
-   **Status:** Source identity, budgets, ordered scanning, cancellation handoffs, and selected-set projections have several verified or tested slices. Complete reader-controller refinement, aggregate accounting, and some backend identity/cancellation guarantees remain open.
-   **Finish condition:** Define and accept the remaining project-owned source-to-snapshot invariants, including the required resource and failure/cancellation boundaries, or explicitly retain each external operation as a trusted boundary. Do not infer a global heap or cancellation-latency guarantee from local budget tests. See [reader orchestration](docs/reader-orchestration.md) and the [assurance ledger](docs/assurance.toml).
+   **Status:** Source identity, budgets, ordered scanning, cancellation handoffs, and selected-set projections have several verified or tested slices. Complete reader-controller refinement, aggregate accounting, and some backend identity/cancellation guarantees remain open. The first-stage [assurance plan](docs/reader-controller-assurance-plan.md) records the finite requirement-to-production-symbol table for the four source-to-snapshot invariants and their honest per-row status (proved / native-tested / deferred / trusted); the plan itself adds no proofs.
+   **Finish condition:** Define and accept the remaining project-owned source-to-snapshot invariants, including the required resource and failure/cancellation boundaries, or explicitly retain each external operation as a trusted boundary. Do not infer a global heap or cancellation-latency guarantee from local budget tests. See [the assurance plan](docs/reader-controller-assurance-plan.md), [reader orchestration](docs/reader-orchestration.md), and the [assurance ledger](docs/assurance.toml).
 
 7. **Complete restoration and frontend controller assurance.**
    **Tracking:** [issue #8](https://github.com/ajrudzitis/duplinaut/issues/8).
