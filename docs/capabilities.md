@@ -6,53 +6,120 @@ the project state, not a promise of complete duplicity compatibility. Detailed
 normative rules and per-checkpoint evidence are in the [requirements](parsing-requirements.md),
 [assurance ledger](assurance.toml), and linked implementation records.
 
+## Release compatibility contract (v1.0)
+
+This is the **bounded release compatibility contract, version 1.0** (workstream
+2, [issue #3](https://github.com/ajrudzitis/duplinaut/issues/3)). It covers the
+checked-in official fixture inventory only. A row claims **full-chain
+reconstruction** only where a native oracle comparison passes at all three
+recorded backup dates. Historical parser/chain/delta observations and
+single-object crypto probes are kept distinct from full-chain reconstruction;
+passing one does not promote the other.
+
+- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`
+- Toolchain/target: Rust `1.98.0`; macOS local assurance; hosted Linux assurance
+  and Duvet Pages for the full-chain rows.
+- Independent review of this contract and a dedicated hosted contract run are
+  pending.
+
+The three backup dates are `1700000000`, `1700086400`, and `1700172800`. Every
+supported-row oracle comparison preserves raw byte-valued paths, entry kinds,
+ordinary modes, file/directory modification times, regular-file sizes and
+SHA-256, and symlink targets; the producer documents and honors a
+**symlink-mtime exclusion** (`symlink_mtime_ns`), so symlink mtimes are not
+asserted.
+
+### Full-chain reconstruction (supported)
+
+| Producer / profile | Supported operation | Fixture / provenance | Exact native test | Platform | Evidence (run / commit) | Disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| Duplicity 3.0.7 — plain | Full + two-incremental plain gzip chain; native reconstruction of all three dates against `expected.json` (raw paths, kinds, modes, file/dir mtimes, sizes/SHA-256, symlink targets; symlink mtime excluded) | `tests/fixtures/duplicity-3.0.7/plain/` + `expected.json`, `provenance.json` | `original_official_local_objects_reconstruct_all_three_dates_and_restore_plans` (`crates/core/tests/reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | **supported** |
+| Duplicity 3.0.7 — symmetric OpenPGP | Full + two-incremental symmetric-encrypted chain; three dates; integrity-only evidence (`OpenPgpIntegrity`, no authorized signer) | `tests/fixtures/duplicity-3.0.7/symmetric/` + `expected.json`, `provenance.json`, `test-keys/` | `original_encrypted_chains_reconstruct_each_official_date_with_bounded_evidence` (`crates/core/tests/crypto_reader.rs`, mode `symmetric`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | **supported** |
+| Duplicity 3.0.7 — public-key OpenPGP | Full + two-incremental recipient-encrypted (cv25519 ECDH) chain; three dates; integrity-only evidence (`OpenPgpIntegrity`, no authorized signer) | `tests/fixtures/duplicity-3.0.7/public-key/` + `expected.json`, `provenance.json`, `test-keys/` | `original_encrypted_chains_reconstruct_each_official_date_with_bounded_evidence` (`crates/core/tests/crypto_reader.rs`, mode `public-key`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | **supported** |
+| Duplicity 3.0.7 — signed OpenPGP | Full + two-incremental recipient-encrypted-and-signed chain; three dates; configured signer authorization (`OpenPgpAuthorized`) with permitted primary fingerprint `D06847BAC3B117C46BB68BDA6F23173BAD8A7656`, component fingerprints, and certificate metadata | `tests/fixtures/duplicity-3.0.7/signed/` + `expected.json`, `provenance.json`, `test-keys/` | `original_encrypted_chains_reconstruct_each_official_date_with_bounded_evidence` (`crates/core/tests/crypto_reader.rs`, mode `signed`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | **supported** |
+
+The symmetric/public-key/signed rows are the recorded 3.0.7 cipher/key profiles
+only (AES-256 payload, SEIPDv1+MDC, PKESKv3/SKESKv4, ZLIB, legacy Ed25519
+primary / cv25519 recipient). They do not establish a general symmetric,
+recipient, or signer algorithm matrix. See the [OpenPGP profile](openpgp-profile.md).
+
+### Historical plain parser/chain/delta observations (not full-chain)
+
+Disposition in this section is stated for **full-chain snapshot reconstruction**,
+which is the subject of the release contract. The parser operations named under
+"Supported operation" pass native tests but do not constitute a full-chain
+reconstruction claim; `tests/fixtures/historical-producers.json` records
+`native_reader_verified: false` for every historical profile.
+
+| Producer / profile | Supported operation | Fixture / provenance | Exact native test | Platform | Evidence (run / commit) | Disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| Duplicity 0.8.23 — standard names | Plain name classification, metadata-only chain planning, delta-payload application, tar scan, manifest parse | `tests/fixtures/duplicity-0.8.23/standard/` + `expected.json`, `provenance.json`, `format-observations.json` | `official_manifest_names_plan_all_plain_producer_profiles` (`chain.rs`), `official_plain_manifests_all_producers` (`manifest.rs`), `historical_official_delta_payloads_restore_independent_source_contents` (`official_delta_matrix.rs`), `all_official_plain_gzip_archives_scan_and_classify` (`tar.rs`), `signatures_from_all_plain_official_producer_corpora` (`signature.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci` | workspace assurance; no dedicated hosted compatibility run recorded | **unsupported/untested** (full-chain); parser/chain/delta observations **supported** |
+| Duplicity 0.8.23 — short names | Same scoped parser operations on `.dt.z`/`.st.z` base36 short names | `tests/fixtures/duplicity-0.8.23/short/` + `expected.json`, `provenance.json` | `official_manifest_names_plan_all_plain_producer_profiles`, `official_plain_manifests_all_producers`, `historical_official_delta_payloads_restore_independent_source_contents`, `all_official_plain_gzip_archives_scan_and_classify`, `signatures_from_all_plain_official_producer_corpora` | macOS (Rust 1.98.0) local `cargo xtask ci` | workspace assurance; no dedicated hosted compatibility run recorded | **unsupported/untested** (full-chain); parser/chain/delta observations **supported** |
+| Duplicity 0.8.23 — legacy names/timestamps | Same scoped parser operations on legacy UTC timestamps with `_` separator | `tests/fixtures/duplicity-0.8.23/legacy/` + `expected.json`, `provenance.json` | `official_manifest_names_plan_all_plain_producer_profiles`, `official_plain_manifests_all_producers`, `historical_official_delta_payloads_restore_independent_source_contents`, `all_official_plain_gzip_archives_scan_and_classify`, `signatures_from_all_plain_official_producer_corpora` | macOS (Rust 1.98.0) local `cargo xtask ci` | workspace assurance; no dedicated hosted compatibility run recorded | **unsupported/untested** (full-chain); parser/chain/delta observations **supported** |
+| Duplicity 2.1.3 — standard names | Same scoped parser operations | `tests/fixtures/duplicity-2.1.3/standard/` + `expected.json`, `provenance.json` | `official_manifest_names_plan_all_plain_producer_profiles`, `official_plain_manifests_all_producers`, `historical_official_delta_payloads_restore_independent_source_contents`, `all_official_plain_gzip_archives_scan_and_classify`, `signatures_from_all_plain_official_producer_corpora` | macOS (Rust 1.98.0) local `cargo xtask ci` | workspace assurance; no dedicated hosted compatibility run recorded | **unsupported/untested** (full-chain); parser/chain/delta observations **supported** |
+| Duplicity 3.2.1 — standard names | Same scoped parser operations, including the observed record-aligned zero footer | `tests/fixtures/duplicity-3.2.1/standard/` + `expected.json`, `provenance.json`, `format-observations.json` | `official_manifest_names_plan_all_plain_producer_profiles`, `official_plain_manifests_all_producers`, `historical_official_delta_payloads_restore_independent_source_contents`, `all_official_plain_gzip_archives_scan_and_classify`, `signatures_from_all_plain_official_producer_corpora` | macOS (Rust 1.98.0) local `cargo xtask ci` | workspace assurance; no dedicated hosted compatibility run recorded | **unsupported/untested** (full-chain); parser/chain/delta observations **supported** |
+
+### Single-object crypto probes (probe-only)
+
+Each row is one Full-manifest/one-volume object, not a multi-volume chain. A
+probe does not promote the corresponding full-chain cell. Integrity-only probes
+record `OpenPgpIntegrity` with no authorized signer; the signing-subkey and
+expired-signer probes use configured signer authorization (`OpenPgpAuthorized`).
+
+| Producer / profile | Supported operation | Fixture / provenance | Exact native test | Platform | Evidence (run / commit) | Disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| Duplicity 3.0.7 — AES-128 symmetric | One Full manifest + one volume; exactly one SKESKv4, zero PKESK, SEIPDv1/MDC, payload cipher ID 7; integrity-only | `tests/fixtures/duplicity-3.0.7/aes128-symmetric/` + `expected.json`, `provenance.json`, `test-keys/` | `public_aes128_symmetric_full_snapshot_matches_official_oracle` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `314798423dee202e877f291ce39b954858e9528b5d35edce19107b8f16567ea4` | **probe-only** |
+| Duplicity 3.0.7 — AES-192 symmetric | One Full manifest + one volume; exactly one SKESKv4, zero PKESK, SEIPDv1/MDC, payload cipher ID 8; integrity-only | `tests/fixtures/duplicity-3.0.7/aes192-symmetric/` + `expected.json`, `provenance.json`, `test-keys/` | `public_aes192_symmetric_full_snapshot_matches_official_oracle` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `affd61e1c3f7588425c7df53d1636cf193709cc0d703dc3a75d6fdb73722cbf3` | **probe-only** |
+| Duplicity 3.0.7 — RSA-2048 PKESKv3 | One Full manifest + one volume; RSA-2048 PKESKv3 recipient, AES-256 payload; integrity-only | `tests/fixtures/duplicity-3.0.7/rsa2048/` + `expected.json`, `provenance.json`, `test-keys/` | `public_rsa2048_pkesk_full_snapshot_matches_official_oracle` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `69b862b4775eb420880da2ec6a8d332b51936f809f550d84d715e08c7a77008e` | **probe-only** |
+| Duplicity 3.0.7 — Ed25519 signing subkey | One Full snapshot; manifest and volume signed by a bound Ed25519 signing subkey; primary-fingerprint authorization records primary + component fingerprints | `tests/fixtures/duplicity-3.0.7/ed25519-signing-subkey/` + `expected.json`, `provenance.json`, `test-keys/` | `public_ed25519_signing_subkey_full_snapshot_records_primary_and_component` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `450797a2c83bc6a0a99533fa85e19785673f1f515c70a6c3a3a3787f104d6fb3` | **probe-only** |
+| Duplicity 3.0.7 — expired historical signer | One Full snapshot signed by a finite-expiry RSA-2048 primary before expiry; offline primary-fingerprint authorization retains expiry metadata without a current-validity decision | `tests/fixtures/duplicity-3.0.7/expired-signer/` + `expected.json`, `provenance.json`, `test-keys/` | `public_expired_primary_signature_remains_authorized_offline` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `f97939d0ca0c7c95aeb415f19934018c5c4c7c9fa2859eca5351b856ba9c0d26` | **probe-only** |
+
+### Negative and mixed-envelope rejection probes (probe-only)
+
+These adversarial compositions establish signer-policy rejection behavior. They
+are rejection regressions, not supported positive profiles; none establishes an
+unsigned or mixed-envelope read profile.
+
+| Producer / profile | Rejection observed | Fixture / provenance | Exact native test | Platform | Evidence (run / commit) | Disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3.0.7 — signed manifest + unsigned symmetric volume | Signed control succeeds; the unsigned symmetric-encrypted volume reaches `ReaderError::Assembly(AssemblyError::Crypto(CryptoError::Unsigned))` before tar validation | `tests/fixtures/duplicity-3.0.7/unsigned-data-volume/` + `provenance.json` | `signer_policy_rejects_integrity_valid_unsigned_symmetric_full_volume` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted pending | local receipt SHA-256 `0d556df683d74b312de34983ad479773181084fc530e2ac7ef57e755f8ab7cd7` | **probe-only** |
+| 3.0.7 — signed full + plain incremental | Signer-required reading rejects the plain incremental object without policy downgrade | `tests/fixtures/duplicity-3.0.7/` signed + plain composition | `signer_policy_rejects_plain_incremental_after_signed_encrypted_full` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; independent review (OpenPGP reader edge-tests ledger) | workspace assurance; no dedicated hosted run recorded | **probe-only** |
+| 3.0.7 — signed full + symmetric-encrypted unsigned incremental | Signer-required reading rejects the symmetric-encrypted unsigned incremental manifest with exact `Unsigned` on the third open | `tests/fixtures/duplicity-3.0.7/` signed + symmetric composition | `signer_policy_rejects_symmetric_encrypted_incremental_after_signed_full` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41818457786](https://github.com/ajrudzitis/duplinaut/actions/runs/41818457786) | **probe-only** |
+| 3.0.7 — signed full + public-key-encrypted unsigned incremental | Six-object composition retains the signed full and later incremental chain; the first incremental manifest is public-key encrypted and unsigned, and signer-required reading rejects at the exact boundary | `tests/fixtures/duplicity-3.0.7/` signed + public-key composition | `signer_policy_rejects_public_key_incremental_after_signed_full` (`crates/core/tests/crypto_reader.rs`) | macOS (Rust 1.98.0) local `cargo xtask ci`; hosted Linux assurance + Duvet Pages | run [41818457786](https://github.com/ajrudzitis/duplinaut/actions/runs/41818457786) | **probe-only** |
+
+### Unsupported formats and policies
+
+These are outside the release contract. Each lists its documented public error
+category and, where a representative regression actually exists, the exact test.
+No CMS/PKCS#7, unauthenticated SED, AEAD/SEIPDv2/v6, or unlisted algorithm is
+advertised as supported. Where no dedicated adversarial fixture exists, the
+rejection mechanism is the adapter's algorithm/wrapper dispatch (documented in
+PARSE-ENV-007/008); no guaranteed version-detection or rejection feature is
+implied beyond that policy.
+
+| Format / policy | Public error category | Representative regression | Disposition |
+| --- | --- | --- | --- |
+| CMS/PKCS#7 (`GPGSM`, `.p7m`) envelopes | Discovery marks the object `DiscoveryStatus::UnsupportedEnvelope`; a required `.p7m` object is not completed evidence, so chain reads fail with `ReaderError::Chain(ChainError::InvalidAnchor)` or `ReaderError::MissingVolume { number }`. No CMS decoding is attempted | `official_unsupported_semantic_duplicate_preserves_plain_snapshot_and_required_open_set` (hosted run [42364598270](https://github.com/ajrudzitis/duplinaut/actions/runs/42364598270)); the full `.p7m` suite covers manifests, volumes, and signature archives per object kind | **unsupported/untested** |
+| Unauthenticated SED (OpenPGP tag 9) | `ReaderError::Crypto(CryptoError::Unsupported)` via the adapter wrapper dispatch (PARSE-ENV-007); never a weaker decryption fallback | No dedicated SED fixture; policy-declared rejection only | **unsupported/untested** |
+| AEAD / SEIPDv2 / SEIPDv6 (tag 20) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-007); follow-up requiring independent fixture evidence | No dedicated AEAD/SEIPDv2/v6 fixture; policy-declared rejection only | **unsupported/untested** |
+| Unlisted key/session/hash algorithms (DSA, ElGamal, other curves, SHA1/MD5 signatures, v2/v3/v5/v6 keys, PQC) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-008) | `public_crypto_reader_rejects_unsupported_pkesk_algorithm_without_snapshot` (mutates the v3 PKESK algorithm octet to unsupported value 99; returns `CryptoError::Unsupported` with no snapshot) | **unsupported/untested** |
+
+The precise configurable resource defaults and format requirements are specified
+in [parsing-requirements.md](parsing-requirements.md). Exceeding a configured
+limit is an error; the defaults are not a guarantee that every historical
+repository fits them.
+
 ## Available capabilities
 
 | Area | Current capability | Limits and status |
 | --- | --- | --- |
 | Sources | Read-only local archives and read-only S3 objects; source identity and conditional-read checks are supported | Live S3 service validation and complete-reader consistency testing remain open; no bucket writes |
 | History | Discover catalog metadata, plan full-plus-incremental chains, browse snapshots, select byte-valued paths, and build restore plans | Controller/resource proofs remain incomplete; unsupported entries can be shown where metadata permits but cannot be restored |
-| Producer evidence | The checked-in producer/profile rows and their evidence levels are listed below; full-chain snapshot claims are limited to the named 3.0.7 profiles | Fixture presence or producer-side restore is not by itself evidence that this reader can reconstruct that profile |
+| Producer evidence | The checked-in producer/profile rows and their evidence levels are listed in the contract above; full-chain snapshot claims are limited to the four 3.0.7 rows | Fixture presence or producer-side restore is not by itself evidence that this reader can reconstruct that profile |
 | Containers and deltas | Bounded plain/gzip envelopes, manifests, tar records, signatures, librsync signatures/deltas, and ordered multipart assembly have implementations and official-fixture tests | Full parser/controller proofs, some historical forms, footer-bearing replay, and additional multipart cases remain open; check the requirement ledger for each format |
-| OpenPGP | Native reader composition for the three recorded duplicity 3.0.7 full-chain profiles below, plus the specifically listed one-object probes | The probes do not establish equivalent full-chain compatibility. Uses the pinned rPGP adapter; SEIPDv2/v6, GnuPG AEAD, unauthenticated SED, CMS/GPGSM `.p7m`, unlisted algorithms, and complete-reader proof are not supported claims. See [profile and boundary](openpgp-profile.md) |
+| OpenPGP | Native reader composition for the three recorded duplicity 3.0.7 OpenPGP full-chain rows (symmetric, public-key, signed), plus the specifically listed one-object probes | The probes do not establish equivalent full-chain compatibility. Uses the pinned rPGP adapter; SEIPDv2/v6, GnuPG AEAD, unauthenticated SED, CMS/GPGSM `.p7m`, unlisted algorithms, and complete-reader proof are not supported claims. See [profile and boundary](openpgp-profile.md) |
 | Restoration | Linux native restoration of selected regular files, directories, and symlinks, with supported ordinary permissions and modification times; publication uses private staging and no-replace rename | Other operating systems, ownership, special files, ACL/xattr fidelity, hard links, crash recovery/durability, and hostile same-UID or privileged writers are outside the contract. The full filesystem controller is not formally proved. See [Linux profile](restore-linux.md) |
-| Terminal UI | Accepted bounded browsing/restoration experience: local/S3 history, snapshot selection, frozen previews, explicit native Linux restoration, and no-echo OpenPGP unlocking for the three recorded 3.0.7 profiles; [closeout evidence](../crates/tui/README.md#browsing-and-restoration-closeout) | [Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) remains unresolved: no safe cancellation, worker join, or result retention is demonstrated for input loss. Live S3 testing (workstream 4) and controller proofs (workstream 7) remain open. There is no bucket mutation or automatic restore on startup |
-
-## Compatibility evidence by producer and profile
-
-This is a finite inventory of checked-in evidence, not a release-wide
-compatibility promise or a producer-version cross product. “Local” means the
-named tests and local assurance receipt recorded in the linked project records
-passed. “Hosted” names a run that exercised the relevant acceptance; it does
-not extend the tested profile.
-
-| Producer/profile | Evidence level | Local and hosted status | Boundary |
-| --- | --- | --- | --- |
-| Duplicity 0.8.23: standard, short names, legacy names/timestamps | Official full-plus-two-incremental plain fixtures and source-tree oracles; native tests plan all three dates from manifest names, and separately apply the official delta payloads | Checked-in native tests; no separate hosted compatibility acceptance is recorded here | Not a full native Catalog snapshot reconstruction claim for these profiles; no crypto profile tested |
-| Duplicity 2.1.3 standard; 3.2.1 standard | Official full-plus-two-incremental plain fixtures and source-tree oracles; native tests plan all three dates and separately apply official delta payloads, including 3.2.1 zero-footer observations | Checked-in native tests; no separate hosted compatibility acceptance is recorded here | No full native Catalog snapshot reconstruction or crypto-profile claim for these rows |
-| Duplicity 3.0.7 plain | Full, first incremental, and final incremental; native reader reconstructs all three dates against `expected.json`, including raw paths and supported metadata | Local tests are part of workspace assurance; the hosted acceptance run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) passed Linux assurance and Duvet Pages | Symlink mtime is excluded by the producer oracle; this does not establish every 3.0.7 archive shape |
-| Duplicity 3.0.7 symmetric OpenPGP | Full-plus-two-incremental chain; native reader reconstructs all three dates against the source oracle | Local tests and hosted Linux assurance/Duvet Pages passed in [run 41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | This recorded fixture's cipher/key profile only; no general symmetric-algorithm matrix |
-| Duplicity 3.0.7 public-key OpenPGP | Full-plus-two-incremental chain; native reader reconstructs all three dates against the source oracle | Local tests and hosted Linux assurance/Duvet Pages passed in [run 41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | This recorded cv25519 recipient/key profile only; not RSA full-chain coverage |
-| Duplicity 3.0.7 signed OpenPGP | Full-plus-two-incremental chain; native reader reconstructs all three dates with configured signer authorization and bounded evidence | Local tests and hosted Linux assurance/Duvet Pages passed in [run 41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167) | This recorded Ed25519-primary/cv25519-recipient chain only; it does not establish other signer or recipient profiles |
-| Duplicity 3.0.7 supplemental AES-128 and AES-192 symmetric profiles | Each is a separate one-Full-manifest/one-volume oracle test; the fixture has exactly one SKESK and no PKESK | Independent review and full local CI receipts are recorded for [AES-128](parse-env-008-aes128-acceptance.md) and [AES-192](parse-env-008-aes192-acceptance.md); hosted checks remain pending | One object per cipher profile, not a multi-volume chain; other cipher modes and combinations remain untested |
-| Duplicity 3.0.7 supplemental RSA-2048 PKESK profile | One Full-manifest/one-volume oracle test with recorded recipient component and key-protection provenance | Full local CI and independent review are recorded in the [RSA PKESK acceptance](parse-env-008-rsa-pkesk-acceptance.md); hosted checks remain pending | One RSA-2048 recipient profile; no RSA signature or RSA full-chain compatibility claim |
-| Duplicity 3.0.7 supplemental Ed25519 signing-subkey and expired-primary probes | Separate one-Full snapshot tests observe a bound Ed25519 signing subkey and a historical RSA-2048 primary expiry, respectively | Full local CI and independent review are recorded in the [signing-subkey](parse-env-008-official-signing-subkey-acceptance.md) and [expired-signer](parse-env-013-expired-signer-acceptance.md) records; hosted checks remain pending | These are distinct one-object observations, not a general signing-subkey or certificate-validity policy |
-| Duplicity 3.0.7 signed-full/public-key-incremental negative case | Six-object composition retains the signed Full and later incremental chain while the first incremental manifest is public-key encrypted and unsigned; signer-required reading rejects at the exact expected boundary | Local checks and hosted Linux assurance/Duvet Pages passed in [run 41818457786](https://github.com/ajrudzitis/duplinaut/actions/runs/41818457786) | Negative signer-policy regression only; it does not establish a supported unsigned-incremental profile |
-| Duplicity 3.0.7 signed-manifest/unsigned-symmetric-Full-volume negative case | One signed manifest plus an unsigned symmetric-encrypted Full data volume, with matching logical payload evidence; signer-required reading rejects the volume | Full local CI and independent review are recorded in the [unsigned data-volume acceptance](parse-env-019-unsigned-data-volume-acceptance.md); hosted checks remain pending | This is a one-volume negative policy regression, not an unsigned incremental or supported unsigned profile |
-
-The 3.0.7 crypto full-chain row and the supplemental probes intentionally remain
-separate: passing a one-object probe does not fill the corresponding full-chain
-cell. Historical producer fixtures likewise establish only their recorded
-plain naming, chain-planning, and delta-payload observations. Historical
-symmetric/public-key/signed chains, RSA signatures, unlisted cipher or public-key
-algorithms, SEIPDv2/v6, AEAD, SED, and CMS/GPGSM `.p7m` are unsupported or
-untested by this evidence. Unsupported-envelope diagnostics are not format
-support.
-
-The precise configurable resource defaults and format requirements are specified
-in [parsing-requirements.md](parsing-requirements.md). Exceeding a configured
-limit is an error; the defaults are not a guarantee that every historical
-repository fits them.
+| Terminal UI | Accepted bounded browsing/restoration experience: local/S3 history, snapshot selection, frozen previews, explicit native Linux restoration, and no-echo OpenPGP unlocking for the recorded 3.0.7 profiles; [closeout evidence](../crates/tui/README.md#browsing-and-restoration-closeout) | [Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) remains unresolved: no safe cancellation, worker join, or result retention is demonstrated for input loss. Live S3 testing (workstream 4) and controller proofs (workstream 7) remain open. There is no bucket mutation or automatic restore on startup |
 
 ## What the evidence means
 

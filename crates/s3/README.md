@@ -2,6 +2,8 @@
 
 Read-only AWS SDK adapter for the core `ObjectSource` interface. The reviewed contract covers bounded pagination, version/ETag conditions, exact-size streams and cancellation. Two unit tests and eleven local HTTP integration tests pass. Independent source review is complete; live-service validation remains pending. The new complete-reader tests are awaiting independent test review.
 
+Reader-side compatibility dispositions for the fixtures transferred through this adapter are recorded in the [release compatibility contract](../../docs/capabilities.md#release-compatibility-contract-v10).
+
 `S3Source::connect(S3Config, Cancellation)` uses the SDK's normal credential and region providers. Configuration supports profile, region, endpoint, bucket prefix, path-style addressing, request timeout and stream idle timeout. `head` discovers version IDs when available; listing returns ETags. Every GET requires an ETag and uses `If-Match`, plus a known version ID. Returned identity and size must match before any bytes reach the caller.
 
 Synchronous methods run SDK futures on an owned runtime thread, including when called from another Tokio runtime. Each stream has its own stop token; dropping it does not cancel unrelated operations. Cancellation is polled at 20 ms intervals during requests, blocking receives and queue backpressure. Listing accounts for key/identity strings, token history and conservative container overhead before retaining entries. Streaming holds at most two queued 64 KiB buffers, one producer buffer and one reader buffer. The SDK's internal buffers, credentials, HTTP implementation, TLS and scheduling remain explicit trusted integration boundaries.

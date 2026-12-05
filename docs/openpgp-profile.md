@@ -2,6 +2,28 @@
 
 This records the supported profile for [PARSE-ENV-002..016](parsing-requirements.md#parse-env-002). Native implementation evidence and the independent review are in [openpgp-implementation.md](openpgp-implementation.md). The initial profile accepts authenticated SEIPDv1 archives. SEIPDv2/v6, proprietary GnuPG AEAD, unauthenticated SED, additional algorithms, and general certificate-validity policy remain follow-up work.
 
+## Release contract disposition
+
+The [compatibility contract](capabilities.md#release-compatibility-contract-v10)
+keeps full-chain reconstruction, single-object probes, and rejections distinct.
+This profile maps to the contract as follows:
+
+- **Full-chain (supported):** the recorded 3.0.7 symmetric, public-key, and
+  signed full-plus-two-incremental chains, all three dates. Symmetric and
+  public-key rows are **integrity-only** (`OpenPgpIntegrity`, no authorized
+  signer); the signed row uses **configured signer authorization**
+  (`OpenPgpAuthorized`) against the permitted primary fingerprint
+  `D06847BAC3B117C46BB68BDA6F23173BAD8A7656`.
+- **Probe-only (one Full manifest/volume, not full-chain):** AES-128 symmetric,
+  AES-192 symmetric, RSA-2048 PKESKv3 (all integrity-only), and the Ed25519
+  signing-subkey and expired-historical-signer probes (both configured signer
+  authorization).
+- **Unsupported/untested:** unauthenticated SED (tag 9), AEAD/SEIPDv2/v6
+  (tag 20), CMS/PKCS#7 `.p7m`, and unlisted algorithms. These map to
+  `CryptoError::Unsupported` (or the `.p7m` `UnsupportedEnvelope` classification)
+  and are documented with their public error categories and representative
+  regressions in the contract table.
+
 ## Pinned upstream reference
 
 Use published `pgp = "=0.21.0"` (rPGP), released 2026-10-03, with BZip2 support. The crate declares Rust 1.88 minimum; the workspace toolchain is Rust 1.98. Crate SHA-256 is `ae70f4d9325a391db30d115d6191a7bb67cec856aa0bba131290f0c4e09a532a`; its `.cargo_vcs_info.json` identifies upstream commit `c2b192e52b2e7f99777196539ea79b37f1f9ff30`.
