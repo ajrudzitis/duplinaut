@@ -2,6 +2,13 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+Outstanding hosted acceptance (locally complete milestones still awaiting hosted
+Linux assurance and/or Duvet Pages publication) is tracked in one place in
+[`docs/evidence/hosted-acceptance.md`](evidence/hosted-acceptance.md), pinned at
+baseline commit `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`. The unchecked
+`- [ ]` entries below whose text still records a pending hosted gate are
+enumerated there; hosted runs are the later reconciliation step.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
