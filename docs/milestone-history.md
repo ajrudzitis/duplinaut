@@ -2,6 +2,27 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 2 — bounded compatibility contract
+
+Published [release compatibility contract v1.0](capabilities.md#release-compatibility-contract-v10)
+([issue #3](https://github.com/ajrudzitis/duplinaut/issues/3)):
+
+- Declared release-contract version: **1.0**.
+- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`.
+- Target/toolchain: Rust `1.98.0`, macOS local assurance.
+- Dispositions: 3.0.7 plain/symmetric/public-key/signed full chains **supported**
+  (all three dates, run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167));
+  historical 0.8.23/2.1.3/3.2.1 corpora **parser/chain/delta observations** with
+  full-chain reconstruction **unsupported/untested**; AES-128/AES-192/RSA-2048/
+  signing-subkey/expired-signer fixtures **probe-only**; CMS/PKCS#7, SED,
+  AEAD/SEIPDv2/v6, and unlisted algorithms **unsupported/untested** with public
+  error categories and representative regressions.
+- Independent review and a dedicated hosted contract run are **pending**.
+
+This is a documentation contract based on the existing fixture inventory and
+tests; it adds no fixtures, proofs, or code, and does not change
+[the assurance ledger](assurance.toml) or the Duvet snapshot.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
