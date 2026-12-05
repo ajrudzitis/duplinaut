@@ -115,7 +115,7 @@ The detailed milestone and evidence history remains available in [docs/milestone
 
 7. **Complete restoration and frontend controller assurance.**
    **Tracking:** [issue #8](https://github.com/ajrudzitis/duplinaut/issues/8).
-   **Status:** Native Linux publication and bounded PTY flows are implemented and tested; traversal/fact provenance, parent-FD mapping, syscall/controller refinement, and comprehensive TUI event-loop coverage remain incomplete.
+   **Status:** Native Linux publication and bounded PTY flows are implemented and tested; traversal/fact provenance, parent-FD mapping, syscall/controller refinement, and comprehensive TUI event-loop coverage remain incomplete. The [restoration and frontend controller assurance plan](docs/restore-controller-assurance-plan.md) records the five obligation/evidence slices (selection/frozen request, traversal/parent-FD, work/fidelity/cleanup, publication/cancellation, frontend controller) with per-row status: already-proved, native-tested, deferred-with-follow-up, or trusted-external.
    **Finish condition:** Accept the remaining required restore and frontend controller slices with their native fault/interaction tests and bounded proofs. This is project-level refinement, not proof of the kernel, libc, filesystem implementation, or every platform/filesystem combination. See [Linux restore boundaries](docs/restore-linux.md), the [restore plan](docs/restore-plan.md), [read-only PTY acceptance](docs/tui-readonly-pty-acceptance.md), and [resize acceptance](docs/tui-executable-preview-resize-acceptance.md).
 
 ## Scope boundaries
