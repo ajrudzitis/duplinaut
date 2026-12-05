@@ -109,6 +109,14 @@ record. No concurrency rule cancels an older run automatically.
 - [x] Enable GitHub Pages for the repository with Actions as the deployment source.
 - [x] Confirm the first successful hosted Pages deployment on run [40047389555](https://github.com/ajrudzitis/duplinaut/actions/runs/40047389555).
 
+Outstanding hosted acceptance (locally complete milestones still awaiting hosted
+Linux assurance and/or Duvet Pages publication) is tracked in the baseline
+inventory at [docs/evidence/hosted-acceptance.md](evidence/hosted-acceptance.md),
+pinned at commit `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`. Each listed row
+requires a successful `source tools/env.sh && cargo xtask ci` run on the Linux
+x86_64 runner and, for `main` pushes, Duvet Pages publication; those runs remain
+pending and are the later reconciliation step.
+
 Local actionlint validation used the official Linux amd64 archive with SHA-256
 `8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8`, matching
 the upstream checksum manifest. ShellCheck was unavailable for that validation;
