@@ -2,6 +2,14 @@
 
 Native deterministic format parsing and reconstruction. Delta decoding/application has independently reviewed semantic contracts checked by Verus with `--no-cheating`: 535 obligations pass in focused verification. The whole reader verification gate remains incomplete.
 
+Reader-side compatibility dispositions (full-chain vs. parser/chain/delta
+observations vs. probe-only vs. unsupported) are recorded in the
+[release compatibility contract](../../docs/capabilities.md#release-compatibility-contract-v10).
+The "Official compatibility tests" column below lists passing native tests; it
+does not by itself claim full-chain snapshot reconstruction for the historical
+producer profiles, which remain `native_reader_verified: false` in the fixture
+index.
+
 | Component | Specification review | Implementation | Proof | Official compatibility tests | Independent acceptance |
 | --- | --- | --- | --- | --- | --- |
 | Delta decoder and application | Reviewed grammar and bounds | Implemented; 16 native tests pass | Focused verification: 535 obligations, zero errors | Official 0.8.23, 2.1.3, 3.0.7 and 3.2.1 payloads pass, including multipart | Scoped component accepted by fresh full CI |
