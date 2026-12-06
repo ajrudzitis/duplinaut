@@ -118,9 +118,7 @@ impl<'a> RestorePlan<'a> {
                         .checked_add(1)
                         .filter(|checks| *checks <= limits.max_candidate_checks)
                         .ok_or(RestorePlanError::Limit)?;
-                    if path.components().starts_with(root.components())
-                        || root.components().starts_with(path.components())
-                    {
+                    if crate::verified::restore_selection::entry_selected(root, path) {
                         included = true;
                         break;
                     }

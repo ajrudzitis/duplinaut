@@ -1098,7 +1098,8 @@ proof_required = true
 # Selection only; destination/filesystem obligations remain pending.
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
 proofs = [
-  { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" }
+  { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" },
+  { id = "restore-selection-membership", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "entry_selected", kind = "contract" }
 ]
 tests = [
   { package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" },
@@ -1106,7 +1107,13 @@ tests = [
   { package = "duplicity-core", name = "restore_plan_distinguishes_byte_paths_and_component_prefix_siblings" },
   { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_checks_clamp_exact_limit_and_one_over" },
   { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_rejects_multiply_and_add_overflow" },
-  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_uses_production_sizes" }
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_uses_production_sizes" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_equal_path" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_strict_descendant" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_strict_ancestor" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_unrelated_paths" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_near_prefix_sibling" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_empty_root" }
 ]
 
 [[milestone]]

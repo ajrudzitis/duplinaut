@@ -43,6 +43,7 @@ pub(crate) mod restore_plan_accounting;
 pub(crate) mod restore_publication;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_publication_attempt;
+pub(crate) mod restore_selection;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_staging;
 #[cfg(target_os = "linux")]
