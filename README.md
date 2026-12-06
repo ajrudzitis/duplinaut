@@ -93,8 +93,8 @@ The detailed milestone and evidence history remains available in [docs/milestone
 
 3. **Complete hosted validation for locally complete milestones.**
    **Tracking:** [issue #4](https://github.com/ajrudzitis/duplinaut/issues/4).
-   **Status:** Many items pass local `cargo xtask ci` and independent review, while their history entries still await hosted Linux assurance and/or Duvet Pages results.
-   **Finish condition:** Reconcile each locally complete acceptance with successful required hosted jobs and update its evidence record. The browsing/restoration merge has passed assurance and Pages publication; other historical pending entries require their own evidence reconciliation. See the [assurance workflow](.github/workflows/assurance.yml) and [milestone history](docs/milestone-history.md).
+   **Status:** Many items pass local `cargo xtask ci` and independent review, while their history entries still await hosted Linux assurance and/or Duvet Pages results. The baseline inventory at [docs/evidence/hosted-acceptance.md](docs/evidence/hosted-acceptance.md) (pinned at `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`) enumerates 38 outstanding-hosted rows; hosted runs remain pending.
+   **Finish condition:** Reconcile each locally complete acceptance with successful required hosted jobs and update its evidence record. The browsing/restoration merge has passed assurance and Pages publication; other historical pending entries require their own evidence reconciliation. See the [assurance workflow](.github/workflows/assurance.yml), [milestone history](docs/milestone-history.md), and [hosted-acceptance inventory](docs/evidence/hosted-acceptance.md).
 
 4. **Run the live S3 acceptance against an approved mirror.**
    **Tracking:** [issue #5](https://github.com/ajrudzitis/duplinaut/issues/5).
