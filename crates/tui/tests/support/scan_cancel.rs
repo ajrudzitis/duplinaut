@@ -43,6 +43,14 @@ const COMPLETED: &[u8] =
     b"browser returned; entered=true observed=true released=true returned-cancelled=true failure=none\n";
 const OUTPUT_CONFIG: &[u8] = b"duplinaut source-injected redraw-output-failure driver v1\n";
 const OUTPUT_COMPLETED: &[u8] = b"browser-returned; event=true teardown=true raw_failed=false screen_failed=true cursor_failed=true; entered=true observed=true released=true returned-cancelled=true failure=none\n";
+#[cfg(target_os = "linux")]
+const INPUT_HANGUP_DRIVER: &str = "scan_cancel::gated_input_hangup_browser_helper";
+#[cfg(target_os = "linux")]
+const IDLE_INPUT_HANGUP_DRIVER: &str = "scan_cancel::gated_idle_input_hangup_browser_helper";
+#[cfg(target_os = "linux")]
+const INPUT_HANGUP_CONFIG: &[u8] = b"duplinaut source-injected input-hangup scan driver v1\n";
+#[cfg(target_os = "linux")]
+const IDLE_INPUT_HANGUP_CONFIG: &[u8] = b"duplinaut idle input-hangup driver v1\n";
 const PHASE_TIMEOUT: Duration = Duration::from_secs(30);
 const MARKER_LIMIT: u64 = 256;
 
@@ -79,6 +87,55 @@ fn marker_matches(control: &Path, name: &str, expected: &[u8]) -> io::Result<boo
         ));
     }
     Ok(true)
+}
+
+/// Read a published marker body, or `None` when it is not yet present. The
+/// input-hangup helpers publish a completion marker whose `raw_failed` field
+/// is platform-dependent, so callers assert on its deterministic substrings.
+#[cfg(target_os = "linux")]
+fn read_marker(control: &Path, name: &str) -> io::Result<Option<Vec<u8>>> {
+    let file = match File::open(control.join(name)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut body = Vec::new();
+    file.take(MARKER_LIMIT + 1).read_to_end(&mut body)?;
+    if body.len() as u64 > MARKER_LIMIT {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unexpected test control phase contents",
+        ));
+    }
+    Ok(Some(body))
+}
+
+/// Downcast a controlled browser-shutdown error to the independent
+/// event/raw/screen/cursor fault booleans retained by the terminal lifecycle.
+#[cfg(target_os = "linux")]
+fn shutdown_faults(error: &io::Error) -> (bool, bool, bool, bool) {
+    let failure = error
+        .get_ref()
+        .and_then(|payload| payload.downcast_ref::<duplicity_tui::restore_flow::ShutdownFailure>())
+        .expect("Linux browser error must retain structured shutdown failure");
+    let (event, teardown) = (failure.terminal.is_some(), failure.teardown.as_ref());
+    let (raw, screen, cursor) = match teardown {
+        Some(teardown) => {
+            let faults = teardown
+                .get_ref()
+                .and_then(|payload| {
+                    payload.downcast_ref::<duplicity_tui::terminal::TeardownFaults>()
+                })
+                .expect("teardown error must retain individual action faults");
+            (
+                faults.raw.is_some(),
+                faults.screen.is_some(),
+                faults.cursor.is_some(),
+            )
+        }
+        None => (false, false, false),
+    };
+    (event, raw, screen, cursor)
 }
 
 #[derive(Debug, Default)]
@@ -292,6 +349,109 @@ fn gated_output_failure_browser_helper() {
     // A successful exit is a controlled harness result. Skip libtest's normal
     // summary because it would write to the intentionally broken stdout PTY.
     publish(&control, "browser-returned", OUTPUT_COMPLETED).unwrap();
+    std::process::exit(0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "internal isolated input-hangup scan PTY driver; explicitly executed by the default input-hangup scan test"]
+fn gated_input_hangup_browser_helper() {
+    nix::unistd::setsid().expect("isolate input-hangup scan driver from the test runner session");
+    let stdin = io::stdin();
+    let stdin_lock = stdin.lock();
+    tcgetattr(&stdin_lock).expect("child stdin must remain attached to its PTY");
+    assert!(
+        File::open("/dev/tty").is_err(),
+        "isolated input-hangup scan child must have no controlling terminal"
+    );
+    let control = PathBuf::from(
+        std::env::var_os(CONTROL_ENV)
+            .expect("isolated input-hangup scan driver configuration missing"),
+    );
+    assert!(marker_matches(&control, "driver-config", INPUT_HANGUP_CONFIG).unwrap());
+    assert_ne!(
+        fs::canonicalize(&control).unwrap(),
+        fs::canonicalize(std::env::current_dir().unwrap()).unwrap(),
+        "IPC must not use the browser working directory"
+    );
+    let fixture = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/duplicity-3.0.7/plain"),
+    )
+    .unwrap();
+    let state = Arc::new(Mutex::new(GateState::default()));
+    let source = Arc::new(GatedLocalSource {
+        inner: LocalSource::new(fixture).unwrap(),
+        control: control.clone(),
+        state: state.clone(),
+    });
+    let error = duplicity_tui::browser::run(source, String::new(), Cancellation::default())
+        .expect_err("input hangup must produce controlled browser shutdown");
+    let (event_failed, raw_failed, screen_failed, cursor_failed) = shutdown_faults(&error);
+    assert!(
+        event_failed,
+        "input hangup must be recorded as an event fault"
+    );
+    assert!(
+        !screen_failed && !cursor_failed,
+        "live output PTY must allow alternate-screen and cursor restoration"
+    );
+    {
+        let state = state.lock().unwrap();
+        assert!(state.claimed && state.entered && state.observed && state.released);
+        assert!(state.returned_cancelled);
+        assert!(state.failure.is_none(), "gate failure: {:?}", state.failure);
+    }
+    // A hung-up input PTY may prevent raw-mode restoration; record it
+    // independently rather than asserting a fixed outcome.
+    let completed = format!(
+        "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false; entered=true observed=true released=true returned-cancelled=true failure=none\n"
+    );
+    publish(&control, "browser-returned", completed.as_bytes()).unwrap();
+    std::process::exit(0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "internal isolated idle input-hangup PTY driver; explicitly executed by the default idle input-hangup test"]
+fn gated_idle_input_hangup_browser_helper() {
+    nix::unistd::setsid().expect("isolate idle input-hangup driver from the test runner session");
+    let stdin = io::stdin();
+    let stdin_lock = stdin.lock();
+    tcgetattr(&stdin_lock).expect("child stdin must remain attached to its PTY");
+    assert!(
+        File::open("/dev/tty").is_err(),
+        "isolated idle input-hangup child must have no controlling terminal"
+    );
+    let control = PathBuf::from(
+        std::env::var_os(CONTROL_ENV)
+            .expect("isolated idle input-hangup driver configuration missing"),
+    );
+    assert!(marker_matches(&control, "driver-config", IDLE_INPUT_HANGUP_CONFIG).unwrap());
+    assert_ne!(
+        fs::canonicalize(&control).unwrap(),
+        fs::canonicalize(std::env::current_dir().unwrap()).unwrap(),
+        "IPC must not use the browser working directory"
+    );
+    let fixture = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/duplicity-3.0.7/plain"),
+    )
+    .unwrap();
+    let source = Arc::new(LocalSource::new(fixture).unwrap());
+    let error = duplicity_tui::browser::run(source, String::new(), Cancellation::default())
+        .expect_err("input hangup must produce controlled browser shutdown");
+    let (event_failed, raw_failed, screen_failed, cursor_failed) = shutdown_faults(&error);
+    assert!(
+        event_failed,
+        "input hangup must be recorded as an event fault"
+    );
+    assert!(
+        !screen_failed && !cursor_failed,
+        "live output PTY must allow alternate-screen and cursor restoration"
+    );
+    let completed = format!(
+        "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false\n"
+    );
+    publish(&control, "browser-returned", completed.as_bytes()).unwrap();
     std::process::exit(0);
 }
 
@@ -689,4 +849,377 @@ fn redraw_output_failure_cancels_scan_and_restores_input_terminal() {
 #[test]
 fn close_only_redraw_output_failure_cancels_scan_and_restores_input_terminal() {
     check_redraw_output_failure(OutputFailureTrigger::CloseOnly);
+}
+
+#[cfg(target_os = "linux")]
+fn check_input_hangup_scan() {
+    let fixture = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/duplicity-3.0.7/plain"),
+    )
+    .unwrap();
+    let before_source = fingerprint(&fixture);
+    let working = Scratch::new();
+    let control = Scratch::new();
+    publish(&control.0, "driver-config", INPUT_HANGUP_CONFIG).unwrap();
+    let size = Winsize {
+        ws_row: 40,
+        ws_col: 240,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let input = openpty(Some(&size), None).expect("open input-hangup input PTY");
+    fcntl_setfd(&input.master, FdFlags::CLOEXEC).expect("make input PTY master close-on-exec");
+    let input_slave = File::from(input.slave);
+    fcntl_setfd(&input_slave, FdFlags::CLOEXEC).expect("make parent input PTY slave close-on-exec");
+    let original_termios = tcgetattr(&input_slave).unwrap();
+    let input_master = File::from(input.master);
+    let output = openpty(Some(&size), None).expect("open input-hangup output PTY");
+    fcntl_setfd(&output.master, FdFlags::CLOEXEC).expect("make output PTY master close-on-exec");
+    let output_slave = File::from(output.slave);
+    fcntl_setfd(&output_slave, FdFlags::CLOEXEC)
+        .expect("make parent output PTY slave close-on-exec");
+    let output_master = File::from(output.master);
+    let mut child = ChildGuard(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                INPUT_HANGUP_DRIVER,
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CONTROL_ENV, &control.0)
+            .env("TERM", "xterm-256color")
+            .env("COLUMNS", "240")
+            .env("LINES", "40")
+            .current_dir(&working.0)
+            .stdin(Stdio::from(input_slave.try_clone().unwrap()))
+            .stdout(Stdio::from(output_slave.try_clone().unwrap()))
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn isolated input-hangup scan browser driver"),
+    );
+    let stderr_reader = child
+        .0
+        .stderr
+        .take()
+        .expect("capture isolated child stderr");
+    let stderr_capture = BoundedStderr::default();
+    let stderr_capture_writer = stderr_capture.clone();
+    let stderr_drain = std::thread::spawn(move || -> io::Result<()> {
+        let mut reader = stderr_reader;
+        let mut chunk = [0u8; 4096];
+        loop {
+            let count = reader.read(&mut chunk)?;
+            if count == 0 {
+                break;
+            }
+            stderr_capture_writer.append(&chunk[..count]);
+        }
+        Ok(())
+    });
+    let mut output_bytes = Vec::new();
+    let mut parser = vt100::Parser::new(40, 240, 0);
+    wait_for_screen_with_diagnostic(
+        &output_master,
+        &mut child,
+        &mut output_bytes,
+        &mut parser,
+        "input-hangup history",
+        |screen| {
+            screen.contains(std::str::from_utf8(HISTORY_MARKER).unwrap())
+                && screen.contains("Metadata only. a selects full anchor")
+        },
+        || stderr_capture.diagnostic(),
+    );
+    assert_ne!(tcgetattr(&input_slave).unwrap(), original_termios);
+    write(&input_master, b"a").unwrap();
+    wait_for_screen_with_diagnostic(
+        &output_master,
+        &mut child,
+        &mut output_bytes,
+        &mut parser,
+        "input-hangup anchor selection",
+        |screen| screen.contains("Full anchor selected; choose target then Enter."),
+        || stderr_capture.diagnostic(),
+    );
+    write(&input_master, b"\x1b[B\x1b[B\r").unwrap();
+    wait_for_screen_with_diagnostic(
+        &output_master,
+        &mut child,
+        &mut output_bytes,
+        &mut parser,
+        "input-hangup scan disclosure",
+        |screen| {
+            screen.contains("Full volume scan required.") && screen.contains("Enter confirms.")
+        },
+        || stderr_capture.diagnostic(),
+    );
+    write(&input_master, b"\r").unwrap();
+    wait_for_screen_with_diagnostic(
+        &output_master,
+        &mut child,
+        &mut output_bytes,
+        &mut parser,
+        "input-hangup gated scan",
+        |screen| {
+            screen.contains("Reading and validating every required volume...")
+                && marker_matches(&control.0, "gate-entered", ENTERED).unwrap()
+        },
+        || stderr_capture.diagnostic(),
+    );
+    assert!(!marker_matches(&control.0, "cancel-observed", OBSERVED).unwrap());
+    assert!(read_marker(&control.0, "browser-returned")
+        .unwrap()
+        .is_none());
+
+    // Close only the input master, keeping output available. No key event is
+    // sent: the next event-loop iteration detects the hangup on stdin and
+    // drives cancellation and controlled shutdown by itself.
+    drop(input_master);
+    let deadline = Instant::now() + PHASE_TIMEOUT;
+    while !marker_matches(&control.0, "cancel-observed", OBSERVED).unwrap() {
+        assert!(
+            child.0.try_wait().unwrap().is_none(),
+            "child exited before input-hangup cancellation{}",
+            stderr_capture.diagnostic()
+        );
+        assert!(
+            Instant::now() < deadline,
+            "input hangup did not cancel the gated scan{}",
+            stderr_capture.diagnostic()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        child.0.try_wait().unwrap().is_none(),
+        "child exited before the held scan gate was released"
+    );
+    assert!(read_marker(&control.0, "browser-returned")
+        .unwrap()
+        .is_none());
+    publish(&control.0, "release", RELEASE).unwrap();
+
+    let deadline = Instant::now() + PHASE_TIMEOUT;
+    let status = loop {
+        if let Some(status) = child.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "input-hangup child did not finish controlled teardown{}",
+            stderr_capture.diagnostic()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    stderr_drain
+        .join()
+        .expect("stderr drainer thread panicked")
+        .expect("read isolated child stderr");
+    let (stderr, stderr_overflow) = stderr_capture.snapshot();
+    assert!(
+        !stderr_overflow,
+        "isolated child stderr exceeded its bounded diagnostic cap"
+    );
+    assert!(
+        status.success(),
+        "input-hangup helper rejected lifecycle: {status}; stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let returned = read_marker(&control.0, "browser-returned")
+        .unwrap()
+        .expect("input-hangup helper must publish its completion marker");
+    assert!(contains(&returned, b"event=true"));
+    assert!(contains(&returned, b"screen_failed=false"));
+    assert!(contains(&returned, b"cursor_failed=false"));
+    assert!(contains(&returned, b"entered=true"));
+    assert!(contains(&returned, b"observed=true"));
+    assert!(contains(&returned, b"released=true"));
+    assert!(contains(&returned, b"returned-cancelled=true"));
+    assert!(contains(&returned, b"failure=none"));
+    // A hung-up input PTY may prevent raw-mode restoration; verify the
+    // recorded fault is consistent with the observed termios state.
+    let raw_failed = contains(&returned, b"raw_failed=true");
+    if raw_failed {
+        assert_ne!(
+            tcgetattr(&input_slave).unwrap(),
+            original_termios,
+            "a recorded raw-mode fault must not also report restored termios"
+        );
+    } else {
+        assert_eq!(
+            tcgetattr(&input_slave).unwrap(),
+            original_termios,
+            "raw mode must be restored when no fault is recorded"
+        );
+    }
+    assert_eq!(fingerprint(&fixture), before_source);
+    assert!(fs::read_dir(&working.0).unwrap().next().is_none());
+    drop(output_slave);
+    drop(output_master);
+}
+
+#[cfg(target_os = "linux")]
+fn check_idle_input_hangup() {
+    let fixture = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/duplicity-3.0.7/plain"),
+    )
+    .unwrap();
+    let before_source = fingerprint(&fixture);
+    let working = Scratch::new();
+    let control = Scratch::new();
+    publish(&control.0, "driver-config", IDLE_INPUT_HANGUP_CONFIG).unwrap();
+    let size = Winsize {
+        ws_row: 40,
+        ws_col: 240,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let input = openpty(Some(&size), None).expect("open idle input-hangup input PTY");
+    fcntl_setfd(&input.master, FdFlags::CLOEXEC).expect("make input PTY master close-on-exec");
+    let input_slave = File::from(input.slave);
+    fcntl_setfd(&input_slave, FdFlags::CLOEXEC).expect("make parent input PTY slave close-on-exec");
+    let original_termios = tcgetattr(&input_slave).unwrap();
+    let input_master = File::from(input.master);
+    let output = openpty(Some(&size), None).expect("open idle input-hangup output PTY");
+    fcntl_setfd(&output.master, FdFlags::CLOEXEC).expect("make output PTY master close-on-exec");
+    let output_slave = File::from(output.slave);
+    fcntl_setfd(&output_slave, FdFlags::CLOEXEC)
+        .expect("make parent output PTY slave close-on-exec");
+    let output_master = File::from(output.master);
+    let mut child = ChildGuard(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                IDLE_INPUT_HANGUP_DRIVER,
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CONTROL_ENV, &control.0)
+            .env("TERM", "xterm-256color")
+            .env("COLUMNS", "240")
+            .env("LINES", "40")
+            .current_dir(&working.0)
+            .stdin(Stdio::from(input_slave.try_clone().unwrap()))
+            .stdout(Stdio::from(output_slave.try_clone().unwrap()))
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn isolated idle input-hangup browser driver"),
+    );
+    let stderr_reader = child
+        .0
+        .stderr
+        .take()
+        .expect("capture isolated child stderr");
+    let stderr_capture = BoundedStderr::default();
+    let stderr_capture_writer = stderr_capture.clone();
+    let stderr_drain = std::thread::spawn(move || -> io::Result<()> {
+        let mut reader = stderr_reader;
+        let mut chunk = [0u8; 4096];
+        loop {
+            let count = reader.read(&mut chunk)?;
+            if count == 0 {
+                break;
+            }
+            stderr_capture_writer.append(&chunk[..count]);
+        }
+        Ok(())
+    });
+    let mut output_bytes = Vec::new();
+    let mut parser = vt100::Parser::new(40, 240, 0);
+    wait_for_screen_with_diagnostic(
+        &output_master,
+        &mut child,
+        &mut output_bytes,
+        &mut parser,
+        "idle input-hangup history",
+        |screen| {
+            screen.contains(std::str::from_utf8(HISTORY_MARKER).unwrap())
+                && screen.contains("Metadata only. a selects full anchor")
+        },
+        || stderr_capture.diagnostic(),
+    );
+    assert_ne!(tcgetattr(&input_slave).unwrap(), original_termios);
+    assert!(read_marker(&control.0, "browser-returned")
+        .unwrap()
+        .is_none());
+
+    // Close only the input master with no keypress; the browser is idle and
+    // must reach controlled shutdown through the detected input hangup.
+    drop(input_master);
+    let deadline = Instant::now() + PHASE_TIMEOUT;
+    let status = loop {
+        if let Some(status) = child.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "idle input-hangup child did not shut down{}",
+            stderr_capture.diagnostic()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    stderr_drain
+        .join()
+        .expect("stderr drainer thread panicked")
+        .expect("read isolated child stderr");
+    let (stderr, stderr_overflow) = stderr_capture.snapshot();
+    assert!(
+        !stderr_overflow,
+        "isolated child stderr exceeded its bounded diagnostic cap"
+    );
+    assert!(
+        status.success(),
+        "idle input-hangup helper rejected lifecycle: {status}; stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let returned = read_marker(&control.0, "browser-returned")
+        .unwrap()
+        .expect("idle input-hangup helper must publish its completion marker");
+    assert!(contains(&returned, b"event=true"));
+    assert!(contains(&returned, b"screen_failed=false"));
+    assert!(contains(&returned, b"cursor_failed=false"));
+    let raw_failed = contains(&returned, b"raw_failed=true");
+    if raw_failed {
+        assert_ne!(tcgetattr(&input_slave).unwrap(), original_termios);
+    } else {
+        assert_eq!(tcgetattr(&input_slave).unwrap(), original_termios);
+    }
+    assert_eq!(fingerprint(&fixture), before_source);
+    assert!(fs::read_dir(&working.0).unwrap().next().is_none());
+    drop(output_slave);
+    drop(output_master);
+}
+
+// Closing stdin alone, with no keypress, makes the next event-loop iteration
+// detect the input hangup; that input failure cancels the exact held scan token
+// and drives controlled shutdown by itself. This does not use a key event to
+// initiate the fault and does not assert cancellation latency or interruptible
+// syscalls.
+//= docs/parsing-requirements.md#restore-ui-012
+//= type=test
+//# On a controlled terminal I/O failure or shutdown during active restoration, the frontend MUST request cancellation, close or signal its worker request path, attempt terminal-state restoration, drain and join the worker without bounded-channel deadlock, retain its typed result, and attempt escaped final-result reporting through an available non-raw output sink before controlled exit.
+//= docs/parsing-requirements.md#restore-ui-014
+//= type=test
+//# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
+#[cfg(target_os = "linux")]
+#[test]
+fn close_only_input_hangup_cancels_scan_and_shuts_down_boundedly() {
+    check_input_hangup_scan();
+}
+
+// Closing stdin alone during idle browsing, with no keypress, must reach
+// controlled shutdown through the detected input hangup. This does not use a
+// key event to initiate the fault.
+//= docs/parsing-requirements.md#restore-ui-012
+//= type=test
+//# On a controlled terminal I/O failure or shutdown during active restoration, the frontend MUST request cancellation, close or signal its worker request path, attempt terminal-state restoration, drain and join the worker without bounded-channel deadlock, retain its typed result, and attempt escaped final-result reporting through an available non-raw output sink before controlled exit.
+//= docs/parsing-requirements.md#restore-ui-014
+//= type=test
+//# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
+#[cfg(target_os = "linux")]
+#[test]
+fn idle_input_hangup_shuts_down_boundedly_without_a_keypress() {
+    check_idle_input_hangup();
 }

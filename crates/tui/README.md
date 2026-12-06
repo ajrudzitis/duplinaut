@@ -118,11 +118,13 @@ Earlier per-slice reviews and native evidence remain linked below.
 This closes browsing, byte-preserving selection, read-only and executable
 previews, explicit native Linux publication, the three named OpenPGP unlock
 profiles, and the recorded cancellation, resize, and output-failure cases.
-[Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) remains an
-unresolved follow-up: safe cancellation, worker join, and result retention are
-not demonstrated for input loss. Live S3 acceptance remains workstream 4 and
-frontend controller proofs workstream 7. These are not reopened workstream 1
-finish conditions; no exhaustive event, platform, or crypto-profile claim is made.
+[Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) was an
+unresolved follow-up in this closeout; it is now handled by the separate
+[input-hangup acceptance](../../docs/tui-input-hangup-acceptance.md) with
+Linux-gated regressions, while hosted Linux assurance and independent review
+remain pending. Live S3 acceptance remains workstream 4 and frontend controller
+proofs workstream 7. These are not reopened workstream 1 finish conditions; no
+exhaustive event, platform, or crypto-profile claim is made.
 
 - [x] Create the executable crate with no unsupported feature claims.
 - [x] Escape terminal controls, non-ASCII bytes and literal escapes while retaining original path identity; native tests pass.
@@ -160,7 +162,7 @@ finish conditions; no exhaustive event, platform, or crypto-profile claim is mad
 - [x] Test one-shot RESTORE-UI-004 confirmation: the first Press Enter consumes and clears the armed acknowledgment, and a second Enter cannot confirm again; independent review and full macOS CI passed. This exercises the pure confirmation helper only; it does not test worker execution.
 - [x] Verify on macOS that ordinary local and S3 CLI configurations parse without a restore destination while native restore flags remain rejected; independent review and full CI passed. This is CLI parsing coverage only.
 - [x] Connect explicitly acknowledged selection to native Linux publication; use the existing SDK credential provider.
-- [x] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; input-PTY hangup is tracked in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) rather than accepted coverage. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
+- [x] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; input-PTY hangup is tracked in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and is now handled by the separate [input-hangup acceptance](../../docs/tui-input-hangup-acceptance.md), pending hosted Linux assurance and independent review. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
 
 See [requirements](../../docs/parsing-requirements.md) and the [machine ledger](../../docs/assurance.toml).
 

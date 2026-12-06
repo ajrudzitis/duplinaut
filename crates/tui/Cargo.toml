@@ -10,7 +10,7 @@ duplicity-core.workspace = true
 duplicity-s3.workspace = true
 ratatui = "=0.30.2"
 crossterm = "=0.29.0"
-rustix = { version = "=1.1.5", features = ["fs", "termios"] }
+rustix = { version = "=1.1.5", features = ["fs", "termios", "event"] }
 
 [lints]
 workspace = true
