@@ -26,8 +26,10 @@ claim:
   per-dimension retained-capacity/work/payload limit; they do not sum to a
   process-wide memory proof (`reader-orchestration.md` states this explicitly);
 - a **cryptographic-primitive proof** — SHA1/MD5 (RustCrypto), rPGP packet
-  parsing/decryption/signature, bzip2/flate2, and tar decoding are trusted
-  boundaries (`openpgp-implementation.md`, `capabilities.md`);
+  parsing/decryption/signature, and bzip2/flate2 compression are trusted external
+  boundaries (`openpgp-implementation.md`, `capabilities.md`); **tar parsing is
+  project-owned** (`crates/core/src/tar.rs`, `crates/core/src/verified/tar_*.rs`,
+  and the `tar-*` milestone family) — its proof boundary is described in §4;
 - a **cancellation-latency or interruptible-syscall guarantee** — cancellation
   is *observed* at project checkpoints; blocking backend/syscall work is not
   interruptible by this reader;
@@ -52,27 +54,41 @@ milestone); **Native regression(s)** (real `duplicity-core` test name); **Extern
 operation retained as trusted**; **Status** (`already-proved` / `native-tested` /
 `deferred-with-follow-up` / `trusted-external`).
 
+**Status precision.** `already-proved` means the row's *scoped* scalar/helper
+contracts are independently accepted in `assurance.toml` — it does **not** mean the
+enclosing reader controller is proved. At this head every milestone that gates the
+production composition is `proved = false` even where its listed contracts are
+accepted (see §5): `reader-orchestration`, `reader-volume-work-reservation`,
+`reader-set-completion-cursor`, `reader-publication-readiness`,
+`reader-set-completion-cancellation-gate`, `reader-catalog-metadata-accounting`,
+the `reader-evidence-*`/`reader-policy-summary-admission` set,
+`multipart-metadata-admission`, `checked-stream-byte-accounting`, `local-source`,
+`reader-chain-plan-selected-accessor`, `multipart-assembly`, `snapshot-state`, and
+`openpgp-volume-admission`. A row whose postcondition spans that controller
+composition (discovery, `read_snapshot_inner`, whole-loop publication, or failure
+atomicity) is therefore `deferred-with-follow-up`, not `already-proved`.
+
 ### Invariant 1 — Identity and completeness
 
 | # | Req | Production symbols | Postcondition | Budget | Proof reused | Native regression(s) | Trusted external | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1.1 | `PARSE-SOURCE-001`, `PARSE-CHAIN-001`, `PARSE-NAME-001`, `PARSE-NAME-005` | `reader::discover`, `reader::manifests`, `verified::reader_manifest_index::{manifest_tables_well_formed, manifest_position}`, `chain::SetDescriptor::from_manifest_name` | Discovery retains original keys/sizes/version-ETag tokens and opens no objects; `manifests()` projects each descriptor position to the exact stored object index and descriptor; duplicate keys/duplicate completed semantic identities reject with `DuplicateObject`/`DuplicateArtifact`; unknown/malformed/partial/`Pkcs7` names remain metadata-only diagnostics and never substitute for completed evidence; no `ValidatedSnapshot` on any rejection | `catalog_metadata_bytes`, `source.max_objects` | `reader-manifest-object-index` (`manifest_position`), `name-completed-artifact-policy` (`completed`), `chain-descriptor` / `chain-controller` | `verified::reader_manifest_index::tests::manifest_position_checks_table_shape_bounds_and_position_edges`, `official_reversed_object_order_preserves_manifest_descriptor_projection`, `discovery_diagnostics_crypto_and_limits_remain_distinct_from_validation`, the partial/PKCS#7 exclusion and unknown/malformed-sibling suites | `ObjectSource::list` identity-token provenance; standard sort/`Vec` allocation | already-proved |
+| 1.1 | `PARSE-SOURCE-001`, `PARSE-CHAIN-001`, `PARSE-NAME-001`, `PARSE-NAME-005` | `reader::discover`, `reader::manifests`, `verified::reader_manifest_index::{manifest_tables_well_formed, manifest_position}`, `chain::SetDescriptor::from_manifest_name` | Discovery retains original keys/sizes/version-ETag tokens and opens no objects; `manifests()` projects each descriptor position to the exact stored object index and descriptor; duplicate keys/duplicate completed semantic identities reject with `DuplicateObject`/`DuplicateArtifact`; unknown/malformed/partial/`Pkcs7` names remain metadata-only diagnostics and never substitute for completed evidence; no `ValidatedSnapshot` on any rejection | `catalog_metadata_bytes`, `source.max_objects` | `reader-manifest-object-index` (`manifest_position`), `name-completed-artifact-policy` (`completed`), `chain-descriptor` / `chain-controller` | `verified::reader_manifest_index::tests::manifest_position_checks_table_shape_bounds_and_position_edges`, `official_reversed_object_order_preserves_manifest_descriptor_projection`, `discovery_diagnostics_crypto_and_limits_remain_distinct_from_validation`, the partial/PKCS#7 exclusion and unknown/malformed-sibling suites | `ObjectSource::list` identity-token provenance; standard sort/`Vec` allocation | deferred-with-follow-up (scalar `manifest_position`/`completed` proved; discovery/whole-reader composition unproved) |
 | 1.2 | `PARSE-CHAIN-002`, `PARSE-NAME-005` | `verified::reader_volume_scan::required_volume_identity_matches`, `scan_required_volume_object`, `charge_volume_object`, `record_volume_candidate` | A required volume matches only a completed object of the exact set interval, set kind, and ordinal; partial/`Pkcs7` names never match; a second candidate yields `DuplicateArtifact`; none yields `MissingVolume { number }` | `max_object_checks` | `reader-volume-candidate-scan` (`reader-volume-scan-charge`, `reader-volume-unique-candidate`, `reader-volume-scan-composition-*`), `reader_accounting::charge_object_check` | `verified::reader_volume_scan::tests::required_volume_identity_matches_exact_project_fields`, `verified::reader_volume_scan::tests::volume_scan_charges_before_matching_and_rejects_a_second_candidate`, `missing_corrupt_and_ambiguous_objects_fail_explicitly`, the partial/PKCS#7 volume-exclusion suite | name parsing (Vest-generated), catalog slice enumeration | already-proved |
-| 1.3 | `PARSE-GEN-005`, `PARSE-CHAIN-002` | `verified::reader_volume_scan::{reserve_volume_scan, start_volume_scan_cursor, advance_volume_scan_cursor, volume_scan_cursor_complete}`, `reader::read_snapshot_inner` | The reader reserves `checks + normalized_volume_count * object_count` before any candidate predicate, then requires the row-major cursor to visit each `(volume_index, object_index)` exactly once and `checks == reservation.final_checks` before `finish()`; short/incomplete/over scans return `ReaderError::Limit` | `max_object_checks` | `reader-volume-work-reservation` (`reader-volume-cumulative-work-reservation`), `reader-volume-scan-cursor` (`reader-volume-scan-cursor-*`, row-major lemmas) | `verified::reader_volume_scan::tests::volume_scan_reservation_checks_exact_cumulative_work_and_overflow`, `verified::reader_volume_scan::tests::volume_scan_cursor_matches_independent_row_major_dimension_matrix`, `verified::reader_volume_scan::tests::volume_scan_cursor_rejects_skips_reordering_and_extra_positions`, `reader_budget_edges_accept_exact_and_reject_one_less`, `official_reversed_object_order_preserves_manifest_descriptor_projection` | Rust `Vec`/slice iteration (exactly-once visitation not proved) | already-proved |
-| 1.4 | `PARSE-CHAIN-002`, `PARSE-GEN-005` | `verified::reader_completion::{start_set_completion, advance_set_completion, commit_set_completion, set_completion_complete}`, `chain::ChainPlan::selected_set_at`, `reader::read_snapshot_inner` | The selected-set cursor advances only at the next planned position after `assembler.finish()` and the state transition succeed; every planned position must complete before `ValidatedSnapshot`; incomplete → `Limit`; skips/reorder/extra → `Limit` | (progress cursor; none) | `reader-set-completion-cursor` (`reader-set-completion-*`), `reader-chain-plan-selected-accessor` (`reader-chain-plan-selected-accessor`) | `verified::reader_completion::tests::set_completion_cursor_requires_every_successful_ordered_transition`, `verified::reader_completion::tests::set_completion_cursor_rejects_skips_reordering_and_failed_transition`, `selected_plan_accessor_maps_each_position_to_its_stored_descriptor`, `original_official_local_objects_reconstruct_all_three_dates_and_restore_plans` | `ChainPlan::sets()` standard-slice iterator | already-proved |
-| 1.5 | `PARSE-SOURCE-001`, `PARSE-GEN-005` | `source::CheckedReader` (+ `verified::checked_read::*`), `reader::read_stored`, `local::read_validated` (+ `verified::local_read::advance_local_read_phase`) | Exact discovered size is admitted, read window is `min(remaining, buffer)`, EOF requires a zero-byte probe; short bodies → `UnexpectedEof`, excess → `InvalidData`, changed identity → terminal `Source(Changed)`; every case returns no snapshot | `source.max_stored_bytes`, `stored_buffer_bytes` | `checked-stream-byte-accounting` (six `checked-stream-*` contracts), `local-source` (`local-read-identity-commit-phases`) | `source::tests::first_latched_terminal_error_is_preserved_for_replay`, `checked_stream_requires_exact_size_and_real_eof`, `terminal_failure_cannot_be_hidden_by_another_eof_probe`, `identity_cancellation_and_exact_body_failures_publish_no_snapshot`, `local::tests::failed_pre_or_post_validation_returns_no_read_commit`, `official_reader_late_final_incremental_volume_change_returns_no_snapshot` | backend `Read` truthfulness; `fstat`/`statat` identity facts; filesystem behavior | already-proved |
+| 1.3 | `PARSE-GEN-005`, `PARSE-CHAIN-002` | `verified::reader_volume_scan::{reserve_volume_scan, start_volume_scan_cursor, advance_volume_scan_cursor, volume_scan_cursor_complete}`, `reader::read_snapshot_inner` | The reader reserves `checks + normalized_volume_count * object_count` before any candidate predicate, then requires the row-major cursor to visit each `(volume_index, object_index)` exactly once and `checks == reservation.final_checks` before `finish()`; short/incomplete/over scans return `ReaderError::Limit` | `max_object_checks` | `reader-volume-work-reservation` (`reader-volume-cumulative-work-reservation`), `reader-volume-scan-cursor` (`reader-volume-scan-cursor-*`, row-major lemmas) | `verified::reader_volume_scan::tests::volume_scan_reservation_checks_exact_cumulative_work_and_overflow`, `verified::reader_volume_scan::tests::volume_scan_cursor_matches_independent_row_major_dimension_matrix`, `verified::reader_volume_scan::tests::volume_scan_cursor_rejects_skips_reordering_and_extra_positions`, `reader_budget_edges_accept_exact_and_reject_one_less`, `official_reversed_object_order_preserves_manifest_descriptor_projection` | Rust `Vec`/slice iteration (exactly-once visitation not proved) | deferred-with-follow-up (cursor proved; reservation scalar accepted but milestone `proved=false`; `read_snapshot_inner` composition unproved) |
+| 1.4 | `PARSE-CHAIN-002`, `PARSE-GEN-005` | `verified::reader_completion::{start_set_completion, advance_set_completion, commit_set_completion, set_completion_complete}`, `chain::ChainPlan::selected_set_at`, `reader::read_snapshot_inner` | The selected-set cursor advances only at the next planned position after `assembler.finish()` and the state transition succeed; every planned position must complete before `ValidatedSnapshot`; incomplete → `Limit`; skips/reorder/extra → `Limit` | (progress cursor; none) | `reader-set-completion-cursor` (`reader-set-completion-*`), `reader-chain-plan-selected-accessor` (`reader-chain-plan-selected-accessor`) | `verified::reader_completion::tests::set_completion_cursor_requires_every_successful_ordered_transition`, `verified::reader_completion::tests::set_completion_cursor_rejects_skips_reordering_and_failed_transition`, `selected_plan_accessor_maps_each_position_to_its_stored_descriptor`, `original_official_local_objects_reconstruct_all_three_dates_and_restore_plans` | `ChainPlan::sets()` standard-slice iterator | deferred-with-follow-up (scalar completion/accessor contracts accepted; both milestones `proved=false`) |
+| 1.5 | `PARSE-SOURCE-001`, `PARSE-GEN-005` | `source::CheckedReader` (+ `verified::checked_read::*`), `reader::read_stored`, `local::read_validated` (+ `verified::local_read::advance_local_read_phase`) | Exact discovered size is admitted, read window is `min(remaining, buffer)`, EOF requires a zero-byte probe; short bodies → `UnexpectedEof`, excess → `InvalidData`, changed identity → terminal `Source(Changed)`; every case returns no snapshot | `source.max_stored_bytes`, `stored_buffer_bytes` | `checked-stream-byte-accounting` (six `checked-stream-*` contracts), `local-source` (`local-read-identity-commit-phases`) | `source::tests::first_latched_terminal_error_is_preserved_for_replay`, `checked_stream_requires_exact_size_and_real_eof`, `terminal_failure_cannot_be_hidden_by_another_eof_probe`, `identity_cancellation_and_exact_body_failures_publish_no_snapshot`, `local::tests::failed_pre_or_post_validation_returns_no_read_commit`, `official_reader_late_final_incremental_volume_change_returns_no_snapshot` | backend `Read` truthfulness; `fstat`/`statat` identity facts; filesystem behavior | deferred-with-follow-up (six `checked-stream-*`/`local-read` contracts accepted; milestones `proved=false`; no-snapshot publication unproved) |
 
 ### Invariant 2 — Resource admission
 
 | # | Req | Production symbols | Postcondition | Budget | Proof reused | Native regression(s) | Trusted external | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2.1 | `PARSE-GEN-005` | `reader::discover`, `verified::catalog_accounting::{initialize_catalog_metadata, charge_catalog_object_metadata}` | Listed-capacity, `Catalog` shell, and per-object key/ETag/version/descriptor/index slots are charged before any catalog allocation; exact-limit accepts, one-short or multiply/add overflow rejects atomically with `ReaderError::Limit` | `catalog_metadata_bytes` | `reader-catalog-metadata-accounting` (`reader-catalog-metadata-initial-charge`, `reader-catalog-metadata-object-charge`) | `verified::catalog_accounting::tests::catalog_metadata_initial_charge_checks_exact_limit_and_overflow`, `verified::catalog_accounting::tests::catalog_metadata_object_charge_is_atomic_and_bounded`, `catalog_metadata_budget_rejects_before_catalog_construction` | `source.list` internals, allocator behavior, string-capacity provenance | already-proved |
+| 2.1 | `PARSE-GEN-005` | `reader::discover`, `verified::catalog_accounting::{initialize_catalog_metadata, charge_catalog_object_metadata}` | Listed-capacity, `Catalog` shell, and per-object key/ETag/version/descriptor/index slots are charged before any catalog allocation; exact-limit accepts, one-short or multiply/add overflow rejects atomically with `ReaderError::Limit` | `catalog_metadata_bytes` | `reader-catalog-metadata-accounting` (`reader-catalog-metadata-initial-charge`, `reader-catalog-metadata-object-charge`) | `verified::catalog_accounting::tests::catalog_metadata_initial_charge_checks_exact_limit_and_overflow`, `verified::catalog_accounting::tests::catalog_metadata_object_charge_is_atomic_and_bounded`, `catalog_metadata_budget_rejects_before_catalog_construction` | `source.list` internals, allocator behavior, string-capacity provenance | deferred-with-follow-up (charge kernels accepted; `reader-catalog-metadata-accounting` `proved=false`; discover composition unproved) |
 | 2.2 | `PARSE-GEN-005`, `PARSE-MULTI-003` | `multipart::MultipartAssembler::new`, `verified::multipart_metadata::reserve_multipart_metadata` | `max(4, raw_record_count)` logical slots are reserved before `Manifest::volumes()` or the occurrence vector; overflow/over-limit → `AssemblyError::Limit` | `assembly` metadata byte limit | `multipart-metadata-admission` (`multipart-metadata-reservation`) | `verified::multipart_metadata::tests::multipart_metadata_reservation_checks_exact_short_and_overflow`, `multipart_metadata_budget_admits_exact_charge_and_rejects_before_normalization` | normalization allocations, allocator growth | already-proved |
 | 2.3 | `PARSE-GEN-005` | `reader::read_snapshot_inner` (inline `max(4) * 2 * size_of::<&VolumeRecord>()` normalization-view check) | The extra iteration view is charged by checked multiply and rejected above `normalization_metadata_bytes` before `manifest.volumes()` | `normalization_metadata_bytes` | (none — inline source-reviewed checked arithmetic, not a Verus proof) | `reader_budget_edges_accept_exact_and_reject_one_less` | `Vec` capacity behavior | deferred-with-follow-up |
 | 2.4 | `PARSE-GEN-005` | `verified::reader_volume_scan::{reserve_volume_scan, charge_volume_object}`, `verified::reader_accounting::charge_object_check` | Cumulative volume-matching work is reserved before the first predicate; each candidate is charged exactly one check before identity inspection; exact/one-short/overflow → `Limit` | `max_object_checks` | `reader-volume-work-reservation`, `reader-volume-candidate-scan`, `reader_accounting` | `volume_scan_reservation_checks_exact_cumulative_work_and_overflow`, `volume_scan_charges_before_matching_and_rejects_a_second_candidate`, `reader_budget_edges_accept_exact_and_reject_one_less` | catalog enumeration | already-proved |
 | 2.5 | `PARSE-GEN-005` | `source::CheckedReader` (`admit_checked_size`, `choose_checked_read_window`, `commit_checked_read_window`, `advance_checked_read`, `decide_checked_eof_probe`, `read_failure_transition`), `reader::read_stored` | Remaining-byte state advances only by valid positive counts within the selected window; stored-body size is admitted against `stored_buffer_bytes` and `max_stored_bytes` before allocation; overflow/zero/over-remaining fail closed | `max_stored_bytes`, `stored_buffer_bytes`, `decoded_manifest_bytes`, `assembly.envelope` | `checked-stream-byte-accounting` (six `checked-stream-*` contracts) | `verified::checked_read::tests::read_failure_transition_retries_interrupts_and_preserves_first_terminal_error`, `verified::checked_read::tests::checked_size_admission_preserves_exact_bounded_initial_remaining`, `verified::checked_read::tests::checked_read_window_is_exact_min_and_bounded_by_both_inputs`, `verified::checked_read::tests::checked_eof_probe_requires_zero_remaining_and_a_one_byte_result`, `checked_reader_windows_never_exceed_buffer_or_remaining_size`, `cancellation_and_size_limits_fail_before_delivery`, `reader_budget_edges_accept_exact_and_reject_one_less` | backend `Read`, buffer allocator | already-proved |
-| 2.6 | `PARSE-GEN-005`, `PARSE-ENV-022` | `reader::{record_plain, record_evidence, policy_summary, source_metadata_charge}`, `verified::evidence_metadata::{reserve_evidence_record, source_metadata_charge, admit_certificate_version, certificate_metadata_charge}`, `verified::evidence_accounting::charge_evidence_comparisons`, `verified::policy_metadata::reserve_policy_summary` | Each object/metadata/certificate-version/comparison/summary charge runs before its reserve/push; exact-limit accepts, one-short/overflow rejects with `ReaderError::Limit`; a rejected scan leaves counters and published object lists unchanged | `EvidenceLimits::{max_objects, max_metadata_bytes, max_certificate_versions, max_comparisons}` | `reader-evidence-metadata-reservation`, `reader-source-metadata-charge`, `reader-evidence-comparison-charge`, `reader-certificate-version-admission`, `reader-certificate-metadata-charge`, `reader-policy-summary-admission` | `verified::evidence_metadata::tests::evidence_record_reservation_checks_exact_limits_and_overflow`, `verified::evidence_metadata::tests::source_metadata_charge_checks_exact_formula_and_overflow`, `verified::evidence_metadata::tests::certificate_version_admission_checks_exact_limits_and_overflow`, `verified::evidence_metadata::tests::certificate_metadata_charge_checks_exact_formula_and_overflow`, `verified::evidence_accounting::tests::evidence_comparison_charge_checks_exact_limit_and_overflow`, `verified::policy_metadata::tests::policy_summary_reservation_checks_exact_limits_and_overflow`, `reader::crypto_evidence_tests::evidence_record_metadata_reservation_precedes_plain_and_crypto_retention`, `reader::crypto_evidence_tests::certificate_metadata_limit_is_checked_before_new_certificate_retention` | certificate equality/dedup decision, clone/`Vec` capacity, string-capacity provenance | already-proved |
-| 2.7 | `PARSE-GEN-005`, `PARSE-GEN-003` | `state::{check_counts, allowed_file_bytes, subtract_charges}`, `reader::read_snapshot_inner` (state transitions) | Live state-transition budget and checked charge subtraction admit exact limits, reject one-short, and fail closed on underflow without partial state | `state` limits | `snapshot-state` (`state-budget-arithmetic`, `state-budget-limits`, `state-file-allowance`, `state-charge-subtraction`) | `exact_payload_entry_and_live_limits_accept_without_spare_budget`, `exact_metadata_and_live_metadata_limits_include_transition_scratch`, `componentwise_subtraction_rejects_each_underflow`, `resulting_and_live_limits_prevent_partial_state_success` | `BTreeMap`/ordered-map internals | already-proved |
+| 2.6 | `PARSE-GEN-005`, `PARSE-ENV-022` | `reader::{record_plain, record_evidence, policy_summary, source_metadata_charge}`, `verified::evidence_metadata::{reserve_evidence_record, source_metadata_charge, admit_certificate_version, certificate_metadata_charge}`, `verified::evidence_accounting::charge_evidence_comparisons`, `verified::policy_metadata::reserve_policy_summary` | Each object/metadata/certificate-version/comparison/summary charge runs before its reserve/push; exact-limit accepts, one-short/overflow rejects with `ReaderError::Limit`; a rejected scan leaves counters and published object lists unchanged | `EvidenceLimits::{max_objects, max_metadata_bytes, max_certificate_versions, max_comparisons}` | `reader-evidence-metadata-reservation`, `reader-source-metadata-charge`, `reader-evidence-comparison-charge`, `reader-certificate-version-admission`, `reader-certificate-metadata-charge`, `reader-policy-summary-admission` | `verified::evidence_metadata::tests::evidence_record_reservation_checks_exact_limits_and_overflow`, `verified::evidence_metadata::tests::source_metadata_charge_checks_exact_formula_and_overflow`, `verified::evidence_metadata::tests::certificate_version_admission_checks_exact_limits_and_overflow`, `verified::evidence_metadata::tests::certificate_metadata_charge_checks_exact_formula_and_overflow`, `verified::evidence_accounting::tests::evidence_comparison_charge_checks_exact_limit_and_overflow`, `verified::policy_metadata::tests::policy_summary_reservation_checks_exact_limits_and_overflow`, `reader::crypto_evidence_tests::evidence_record_metadata_reservation_precedes_plain_and_crypto_retention`, `reader::crypto_evidence_tests::certificate_metadata_limit_is_checked_before_new_certificate_retention` | certificate equality/dedup decision, clone/`Vec` capacity, string-capacity provenance | deferred-with-follow-up (charge kernels accepted; six milestones `proved=false`; evidence-loop atomicity unproved) |
+| 2.7 | `PARSE-GEN-005`, `PARSE-GEN-003` | `state::{check_counts, allowed_file_bytes, subtract_charges}`, `reader::read_snapshot_inner` (state transitions) | Live state-transition budget and checked charge subtraction admit exact limits, reject one-short, and fail closed on underflow without partial state | `state` limits | `snapshot-state` (`state-budget-arithmetic`, `state-budget-limits`, `state-file-allowance`, `state-charge-subtraction`) | `exact_payload_entry_and_live_limits_accept_without_spare_budget`, `exact_metadata_and_live_metadata_limits_include_transition_scratch`, `componentwise_subtraction_rejects_each_underflow`, `resulting_and_live_limits_prevent_partial_state_success` | `BTreeMap`/ordered-map internals | deferred-with-follow-up (state kernels accepted; `snapshot-state` `proved=false`; partial-state atomicity unproved) |
 
 **Invariant 2 honesty note.** The individual rows are proved scalar transitions with native
 exact/one-short/overflow regressions. No row establishes an aggregate or global heap
@@ -86,12 +102,12 @@ aggregate accounting remains `deferred-with-follow-up`** (milestone-history item
 
 | # | Req | Production symbols | Postcondition | Budget | Proof reused | Native regression(s) | Trusted external | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 3.1 | `PARSE-ENV-017`, `PARSE-ENV-020`, `PARSE-ENV-024`, `PARSE-MULTI-003` | `verified::openpgp_admission::{OpenPgpAdmission, decode_after_digest, commit_openpgp}`, `multipart::push_openpgp_volume`, `envelope::verify_stored_digests` | Stored-byte digest verification, decode, tar validation, and commit are staged; the cursor advances only through a digest → authenticated → tar-validated permit; `reject()` latches without movement, so a failed stage cannot publish | `crypto_limits.{stored,authenticated,decoded,expanded,packet_body}_bytes`, `assembly.envelope`, `assembly.tar` | `openpgp-volume-admission` (`openpgp-admission-cursor` on `commit_openpgp`) | `admission_cursor_advances_only_after_digest_authentication_and_tar_stages`, `rejected_authenticated_stage_keeps_the_normalized_ordinal`, `digest_failure_and_precancel_do_not_advance_admission`, `authenticated_malformed_tar_is_rejected_before_admission_advances`, `original_encrypted_chains_reconstruct_each_official_date_with_bounded_evidence` | SHA1/MD5, rPGP crypto/decode, tar — factual call order is source-reviewed, not proved | already-proved |
-| 3.2 | `PARSE-MULTI-003`, `PARSE-MULTI-004`, `PARSE-MULTI-006` | `multipart::{push_openpgp_volume, push_stored_volume, finish}`, `verified::multipart_finish::finish_gate`, `verified::multipart_empty_volume::admit_empty_volume`, `verified::multipart_representation::admit_representation` | Finish is `Poisoned` before `Incomplete` before `Ready`; pending/partial state cannot reach `Ready`; a mismatching authenticated nonfinal top-off is `TarError::Termination` without ordinal advancement; mixed ordinary/multipart representation for one path is rejected | `assembly` envelope/tar limits | `multipart-finish-gate`, `multipart-empty-volume-admission`, `multipart-representation-admission` | `finish_poisoned_precedes_incomplete_when_pending_entry_remains`, `empty_volume_after_nonfinal_part_does_not_complete_logical_entry`, `every_failure_class_latches_poison_before_publication`, `multipart::openpgp_tests::authenticated_nonfinal_topoff_must_match_regenerated_ciphertext_prefix`, `public_reader_rejects_authenticated_nonfinal_ciphertext_topoff_mismatch` | tar/crypto decoding; `started_paths` map identity (path/map identity not proved) | already-proved |
+| 3.1 | `PARSE-ENV-017`, `PARSE-ENV-020`, `PARSE-ENV-024`, `PARSE-MULTI-003` | `verified::openpgp_admission::{OpenPgpAdmission, decode_after_digest, commit_openpgp}`, `multipart::push_openpgp_volume`, `envelope::verify_stored_digests` | Stored-byte digest verification, decode, tar validation, and commit are staged; the cursor advances only through a digest → authenticated → tar-validated permit; `reject()` latches without movement, so a failed stage cannot publish | `crypto_limits.{stored,authenticated,decoded,expanded,packet_body}_bytes`, `assembly.envelope`, `assembly.tar` | `openpgp-volume-admission` (`openpgp-admission-cursor` on `commit_openpgp`) | `admission_cursor_advances_only_after_digest_authentication_and_tar_stages`, `rejected_authenticated_stage_keeps_the_normalized_ordinal`, `digest_failure_and_precancel_do_not_advance_admission`, `authenticated_malformed_tar_is_rejected_before_admission_advances`, `original_encrypted_chains_reconstruct_each_official_date_with_bounded_evidence` | SHA1/MD5, rPGP crypto/decode (pinned) — tar parsing project-owned; factual call order source-reviewed, not proved | deferred-with-follow-up (cursor contract accepted; `openpgp-volume-admission` `proved=false`, `reviewed=false`) |
+| 3.2 | `PARSE-MULTI-003`, `PARSE-MULTI-004`, `PARSE-MULTI-006` | `multipart::{push_openpgp_volume, push_stored_volume, finish}`, `verified::multipart_finish::finish_gate`, `verified::multipart_empty_volume::admit_empty_volume`, `verified::multipart_representation::admit_representation` | Finish is `Poisoned` before `Incomplete` before `Ready`; pending/partial state cannot reach `Ready`; a mismatching authenticated nonfinal top-off is `TarError::Termination` without ordinal advancement; mixed ordinary/multipart representation for one path is rejected | `assembly` envelope/tar limits | `multipart-finish-gate`, `multipart-empty-volume-admission`, `multipart-representation-admission` | `finish_poisoned_precedes_incomplete_when_pending_entry_remains`, `empty_volume_after_nonfinal_part_does_not_complete_logical_entry`, `every_failure_class_latches_poison_before_publication`, `multipart::openpgp_tests::authenticated_nonfinal_topoff_must_match_regenerated_ciphertext_prefix`, `public_reader_rejects_authenticated_nonfinal_ciphertext_topoff_mismatch` | crypto decoding (pinned) — tar parsing project-owned; `started_paths` map identity (path/map identity not proved) | already-proved |
 | 3.3 | `PARSE-ENV-008`, `PARSE-ENV-009`, `PARSE-ENV-012`, `PARSE-ENV-013`, `PARSE-ENV-018`, `PARSE-ENV-019`, `PARSE-ENV-021`, `PARSE-ENV-023` | `openpgp::{read_ciphertext, decode}`, `reader::{read_snapshot_with_crypto, read_snapshot_inner}` | Signer-required reads reject plain/gzip or unsigned required objects with typed `CryptoError::Unsigned`; wrong credentials / mutated MDC / unsupported PKESK return typed crypto errors with no snapshot and no secret disclosure; manifest signer rejection precedes any volume open; evidence distinguishes integrity-only from authorized records | `OpenPgpLimits` (full table in `openpgp-implementation.md`) | (none — crypto primitives trusted) | `signer_policy_rejects_integrity_valid_unsigned_symmetric_full_volume`, `signer_policy_rejects_plain_incremental_after_signed_encrypted_full`, `public_crypto_reader_rejects_wrong_symmetric_credentials_without_snapshot_or_secret_disclosure`, `public_crypto_reader_rejects_authenticated_manifest_ciphertext_mutation`, `public_crypto_reader_rejects_unsupported_pkesk_algorithm_without_snapshot`, `public_signed_manifest_signer_rejection_precedes_volume_open`, `public_rsa2048_pkesk_full_snapshot_matches_official_oracle`, `public_aes128_symmetric_full_snapshot_matches_official_oracle`, `public_ed25519_signing_subkey_full_snapshot_records_primary_and_component`, `public_expired_primary_signature_remains_authorized_offline` | pinned rPGP 0.21.0 packet/crypto/signature, compression | native-tested |
-| 3.4 | `PARSE-ENV-022`, `PARSE-ENV-024` | `reader::{record_evidence, record_plain, policy_summary}` (error propagation), `reader::read_snapshot_inner` | A rejected evidence admission returns `ReaderError::Limit`/`Allocation` before append and propagates to no snapshot; provisional evidence/state are dropped on any error path | `EvidenceLimits` | `reader-evidence-*` / `reader-policy-summary-admission` (same as 2.6) | `public_reader_rejects_evidence_record_metadata_before_snapshot_publication`, `public_reader_rejects_oversized_policy_summary_before_snapshot_publication`, `crypto_decoded_and_each_receipt_bound_fail_through_catalog_reader` | none beyond 2.6 | already-proved |
+| 3.4 | `PARSE-ENV-022`, `PARSE-ENV-024` | `reader::{record_evidence, record_plain, policy_summary}` (error propagation), `reader::read_snapshot_inner` | A rejected evidence admission returns `ReaderError::Limit`/`Allocation` before append and propagates to no snapshot; provisional evidence/state are dropped on any error path | `EvidenceLimits` | `reader-evidence-*` / `reader-policy-summary-admission` (same as 2.6) | `public_reader_rejects_evidence_record_metadata_before_snapshot_publication`, `public_reader_rejects_oversized_policy_summary_before_snapshot_publication`, `crypto_decoded_and_each_receipt_bound_fail_through_catalog_reader` | none beyond 2.6 | deferred-with-follow-up (same `proved=false` set as 2.6; whole-loop atomicity unproved) |
 
-**Invariant 3 honesty note.** Primitive correctness (digest, crypto, tar) is `trusted-external`;
+**Invariant 3 honesty note.** Primitive correctness (digest, crypto) is `trusted-external`; tar parsing is project-owned (see §4);
 the project-owned stage cursor/finality and finish gates are `already-proved`; the full
 plain + three OpenPGP chains are `native-tested`. Failure atomicity is currently realized by
 safe-Rust immutability plus typed-error propagation — **there is no whole-reader Verus
@@ -128,11 +144,12 @@ planned order by the `reserve_volume_scan` / `advance_volume_scan_cursor` /
 (rows 1.2–1.3). Missing, duplicate, ambiguous, short/excess, and changed-identity cases
 all return before `ValidatedSnapshot` (row 1.5).
 
-**Project-owned composition already proved:** the descriptor projection
-(`reader-manifest-object-index`, gate enabled), the required-volume identity predicate and
-charge-before-predicate candidate accumulation (`reader-volume-candidate-scan`, gate
-enabled), the row-major cursor (`reader-volume-scan-cursor`, gate enabled), the cumulative
-reservation (`reader-volume-work-reservation`), and the selected-set completion cursor
+**Project-owned composition already proved (gate enabled):** the descriptor projection
+(`reader-manifest-object-index`), the required-volume identity predicate and
+charge-before-predicate candidate accumulation (`reader-volume-candidate-scan`), and the
+row-major cursor (`reader-volume-scan-cursor`). **Scalar contracts independently accepted
+but milestone still `proved = false`:** the cumulative reservation
+(`reader-volume-work-reservation`) and the selected-set completion cursor
 (`reader-set-completion-cursor`). **Native conditional-source regressions exercised:** the
 late-final-manifest and late-final-volume `Source(Changed)` cases, the reversed-listing
 descriptor projection, and the partial/PKCS#7 exclusion suites all preserve no-snapshot
@@ -186,8 +203,9 @@ project-owned obligations for this invariant.
 
 Observed cancellation at the project checkpoints and at the final readiness gate cannot
 return a successful snapshot. `snapshot_publication_readiness` and `commit_set_completion`
-prove the gate (row 4.1); the discovery/read/scan/finalization and worker-handoff
-checkpoints are covered by the native cancellation observations (row 4.2), including the
+are the accepted readiness/commit contracts (row 4.1); the discovery/read/scan/finalization
+and worker-handoff checkpoints are covered by the native cancellation observations
+(row 4.2), including the
 two post-digest / post-decode checkpoints inside the private OpenPGP path. The external
 atomic-read boundary is `Cancellation::is_cancelled()` (`Arc<AtomicBool>`, Release/Acquire),
 and a cancellation observed **after** the final check is out of scope (row 4.3): the
@@ -208,17 +226,40 @@ observation. This is documented, not proved.
 - `AtomicBool` memory ordering and `Cancellation::is_cancelled()` observation semantics;
 - backend allocations, string/`Vec` capacity provenance, allocator growth behavior.
 
-**Deferred / non-release follow-ups** (explicit, not discharged by this plan):
+Tar parsing is **not** a trusted external primitive: it is project-owned
+(`crates/core/src/tar.rs`, `crates/core/src/verified/tar_*.rs`, and the `tar-*`
+milestone family). Its component dependency is the `tar-containers` controller
+gate (`gate = false`, `proved = false`), whose scoped header/checksum/extent/PAX
+helpers are already accepted but whose complete `parse` refinement is this
+workstream's remaining tar proof boundary.
 
-1. Complete aggregate resource accounting and whole-loop failure atomicity
-   (milestone-history item 48 — the `reader-orchestration` gate stays unproved).
-2. The `normalization_metadata_bytes` view (row 2.3) lacks a dedicated Verus proof.
-3. Rust iterator semantics and backend identity comparison remain unproved
-   (`reader-manifest-object-index`, `reader-volume-scan-cursor` rationales).
-4. Crypto primitives and the factual OpenPGP digest/decrypt/tar call order remain
-   source-reviewed, not proved (`openpgp-volume-admission` rationale).
-5. Cancellation races after the final observation and interruptible-syscall latency
-   (`reader-publication-readiness`, `reader-set-boundary-cancellation-observation`).
+**Required future work before issue #7 closes** (project-owned composition, per the
+`reader-orchestration` gate; the global heap proof is excluded):
+
+1. Whole-loop failure atomicity (milestone-history item 48): a Verus controller
+   proof that a failed admission leaves prior state observably unchanged — the
+   `reader-orchestration` gate stays `proved = false` until done.
+2. The `normalization_metadata_bytes` view (row 2.3): its inline checked
+   arithmetic is project-owned and needs a dedicated Verus proof.
+3. Project-owned tar parsing composition (the `tar-containers` controller) and the
+   factual OpenPGP **call order** (digest → decode → tar-validate → commit): the
+   ordering is project-owned orchestration and must be proved; only the
+   digest/decode *implementations* are external.
+
+**Genuinely external assumptions** (trusted, never project-owned — not required to
+close issue #7):
+
+- the pinned crypto primitives (SHA1/MD5, rPGP 0.21.0, bzip2/flate2);
+- Rust iterator semantics and backend identity comparison (standard library and
+  `ObjectSource` backend facts);
+- backend allocation/`Vec`/string capacity provenance and the `AtomicBool`
+  observation boundary.
+
+**Out of scope** (explicitly not required, even at issue #7 close):
+
+- a global or aggregate heap bound (issue #7 excludes it);
+- cancellation races after the final observation and interruptible-syscall latency
+  (`reader-publication-readiness`, `reader-set-boundary-cancellation-observation`).
 
 These correspond exactly to the "remain open" language already recorded in
 `assurance.toml` and `milestone-history.md`; nothing here silently closes them.
@@ -227,19 +268,25 @@ These correspond exactly to the "remain open" language already recorded in
 
 ## 5. Acceptance gates to be earned
 
-Real `assurance.toml` milestone names. Gates already enabled and earned are marked
-**enabled**; the rest are the ones this workstream must promote.
+Real `assurance.toml` milestone names with their literal flags at this head.
+`proved` is the milestone-level flag: it is `false` even where a milestone's listed
+scoped scalar/helper contracts are independently accepted, because the production
+composition remains outstanding. `proof_required = false` marks a native-only
+observation/compatibility gate that makes no Verus claim.
 
-**Already enabled (`gate = true`) and proved/tested:**
+**Enabled and proved (`gate = true`, `proved = true`, `proof_required = true`):**
 `reader-manifest-object-index`, `reader-volume-candidate-scan`,
-`reader-volume-scan-cursor`, `reader-final-volume-digest-failure-observation`,
+`reader-volume-scan-cursor`.
+
+**Enabled, native-only (`gate = true`, `proved = false`, `proof_required = false`):**
+`reader-final-volume-digest-failure-observation`,
 `reader-set-boundary-cancellation-observation`, `openpgp-unsigned-volume-signer-policy`,
 `openpgp-rsa-pkesk-compatibility`, `openpgp-manifest-signer-before-volume`,
 `openpgp-signing-subkey-compatibility`, `openpgp-expired-historical-signer`,
 `openpgp-aes128-symmetric-compatibility`, `openpgp-aes192-symmetric-compatibility`.
 
-**`proved = true` but `gate = false` (proof accepted, gate to be enabled on composition
-and traceability):**
+**`gate = false`, `proved = false`, `proof_required = true` (scoped scalar/helper
+contracts accepted; milestone-level composition proof outstanding):**
 `reader-volume-work-reservation`, `reader-set-completion-cursor`,
 `reader-publication-readiness`, `reader-set-completion-cancellation-gate`,
 `reader-catalog-metadata-accounting`, `reader-evidence-metadata-reservation`,
@@ -252,9 +299,10 @@ and traceability):**
 `reader-orchestration` (currently `gate = false`, `proved = false`) — the four rows in §2
 are the finite obligation set whose composition and exact-source `cargo xtask ci`, hosted
 Linux assurance, and Duvet Pages evidence will close it. `openpgp-volume-admission`
-(`gate = false`, `reviewed = false`) and `openpgp-reader-edge-tests` (`gate = false`) are
-the companion OpenPGP gates; `multipart-assembly`, `chain-planning`, and `snapshot-state`
-remain the broader component gates this plan depends on but does not itself close.
+(`gate = false`, `proved = false`, `reviewed = false`) and `openpgp-reader-edge-tests`
+(`gate = false`, `proved = false`) are the companion OpenPGP gates; `multipart-assembly`,
+`chain-planning`, and `snapshot-state` (each `gate = false`, `proved = false`) remain the
+broader component gates this plan depends on but does not itself close.
 
 The plan's own completion criterion is: each row in §2 is independently reviewed, its
 native regressions trace through Duvet, and the whole set passes a fresh exact-source
