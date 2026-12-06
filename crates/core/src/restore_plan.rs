@@ -97,11 +97,14 @@ impl<'a> RestorePlan<'a> {
         // Output can never exceed the source map. Exact reservation avoids
         // geometric growth; pinned standard allocation/capacity is trusted.
         let capacity = state.len().min(limits.max_entries);
-        capacity
-            .checked_mul(std::mem::size_of::<PlannedEntry<'_>>())
-            .and_then(|bytes| bytes.checked_add(std::mem::size_of::<Self>()))
-            .filter(|bytes| *bytes <= limits.max_metadata_bytes)
-            .ok_or(RestorePlanError::Limit)?;
+        crate::verified::restore_plan_accounting::restore_plan_metadata_admission(
+            state.len(),
+            limits.max_entries,
+            std::mem::size_of::<PlannedEntry<'_>>(),
+            std::mem::size_of::<Self>(),
+            limits.max_metadata_bytes,
+        )
+        .ok_or(RestorePlanError::Limit)?;
         let mut entries = Vec::new();
         entries
             .try_reserve_exact(capacity)

@@ -1097,8 +1097,17 @@ reviewed = true
 proof_required = true
 # Selection only; destination/filesystem obligations remain pending.
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
-proofs = []
-tests = [{ package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" }, { package = "duplicity-core", name = "restore_plan_rejects_selected_special_types_missing_roots_and_budget_exhaustion" }, { package = "duplicity-core", name = "restore_plan_distinguishes_byte_paths_and_component_prefix_siblings" }]
+proofs = [
+  { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" }
+]
+tests = [
+  { package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" },
+  { package = "duplicity-core", name = "restore_plan_rejects_selected_special_types_missing_roots_and_budget_exhaustion" },
+  { package = "duplicity-core", name = "restore_plan_distinguishes_byte_paths_and_component_prefix_siblings" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_checks_clamp_exact_limit_and_one_over" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_rejects_multiply_and_add_overflow" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_uses_production_sizes" }
+]
 
 [[milestone]]
 id = "reader-orchestration"
