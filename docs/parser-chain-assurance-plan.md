@@ -40,18 +40,22 @@ The release grammar is finite and bounded to exactly:
   (`YYYY-MM-DDTHH:MM:SSZ` / `±HH:MM`) long timestamps with the configured
   single-byte separator; short base36 timestamps and volumes.
 - Three tar magic/version profiles (POSIX `ustar\0`+`00`, old GNU
-  `ustar `+` \0`, V7 eight-zero) and the six ordinary type flags (`0`/NUL
+  `ustar `+` \0`, V7 eight-zero) and the seven ordinary type flags (`0`/NUL
   regular, `1` hardlink, `2` symlink, `3` char, `4` block, `5` dir, `6` FIFO).
 - Eleven supported PAX keys (`path`, `linkpath`, `size`, `mtime`, `uid`, `gid`,
   `uname`, `gname`, `atime`, `ctime`, `hdrcharset`).
 - The three envelope termination profiles (`Termination::Data`,
   `Termination::Signatures`, `Termination::Encrypted`).
 
-Out of scope for this plan (deferred non-release claims, §4): complete
-`parse_name` raw-grammar iff refinement, the whole `TarVolume::parse` controller
-call-order/error-precedence refinement, the opaque `impl Iterator` adapters,
-allocation/allocator internals, and Rust/Vest standard-library internals. This is
-not "every producer/profile"; it is the adopted release grammar only.
+In scope but unproved (later-stage work under #6, §5): the complete
+`parse_name` raw-grammar iff and its malformed-input/outer-scanner completeness.
+Issue #6 requires public filename composition with input-to-result error routing,
+so this is a required, in-scope obligation — not a non-release follow-up. Out of
+scope for this plan (deferred non-release claims, §4): the whole
+`TarVolume::parse` controller call-order/error-precedence refinement, the opaque
+`impl Iterator` adapters, allocation/allocator internals, and Rust/Vest
+standard-library internals. This is not "every producer/profile"; it is the
+adopted release grammar only.
 
 ## 2. Status legend
 
@@ -60,6 +64,7 @@ not "every producer/profile"; it is the adopted release grammar only.
 | `proved` | Independently reviewed Verus contract/refinement proof accepted, and the named native regression passes. Hosted Linux assurance / Duvet Pages accepted where the milestone is `gate = true`. |
 | `proved·local` | Verus proof, native tests, and independent review pass locally; hosted Linux assurance / Duvet Pages still pending (milestone `gate = false` or an `[ ]` history entry). |
 | `native` | Named native regression(s) pass; no Verus proof is claimed for this row. |
+| `unproved` | In-scope requirement under #6; obligation and required evidence are named below, but the proof/regression has not been earned yet (later-stage work). |
 | `deferred` | Release claim explicitly deferred with a named follow-up; not silently trusted. |
 | `trusted` | Trusted external boundary (Vest/Rust frontend, Rust std slice/map iterator internals, allocator/allocation). |
 
@@ -82,7 +87,7 @@ through `merge_name_candidate` and `finalize_name_classification`.
 | PARSE-NAME-001 (candidate accumulation + ambiguity guard) | `merge_name_candidate` | `name_candidate_merge_model` (left fold; equal results merge, distinct results → `Ambiguous`) | `name-candidate-accumulation` (contract) | `names::tests::name_candidate_accumulator_preserves_none_and_equal_results_and_rejects_conflicts`, `successful_name_survives_a_malformed_overlapping_kind_stem` | none | `proved` |
 | PARSE-NAME-001 (final classification: unrelated / recognized-malformed / valid) | `finalize_name_classification` | `name_finalization_model` (`Some` → `Ok`, `None`+recognized → `Malformed`, else `Ok(None)`) | `name-final-classification` (contract) | `names::tests::name_finalizer_covers_candidate_recognition_state_matrix`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` | none | `proved` |
 | PARSE-NAME-001 (per-route body field composition → exact `ObjectName`, all 12 routes) | `body` (12 route arms), `select_body_route`, `body_route_partition` | `selected_body_route_model`, `body_route_count_model` (exact-one-route partition); per-route raw-body models (`*_model` spec fns) | reverse-success `parse_name` refinements: short `FullVolume`/`FullManifest`/`FullSignatures`/`IncrementalManifest`/`IncrementalSignatures` accepted (hosted runs 42206417102, 42212428925, 42216748228, 42222073830, 42226579773) | `name-short-full-volume-reverse-success-acceptance.md`, `name-short-full-manifest-reverse-success-acceptance.md`, `name-short-full-signatures-reverse-success-acceptance.md`, `name-short-incremental-manifest-reverse-success-acceptance.md`, `name-short-incremental-signatures-reverse-success-acceptance.md`; 24/18-case raw-body matrices | none | `proved` (5 short routes) / `proved·local` (short IncrementalVolume + 6 long routes: FullManifest, FullSignatures, IncrementalManifest, IncrementalSignatures, IncrementalVolume, FullVolume) |
-| PARSE-NAME-001 (complete raw-grammar iff: raw bytes ↔ parser, malformed-input completeness, outer scanner) | `parse_name` (whole controller) | complete object-name grammar (raw stem/remainder → model → result converse) | none complete | `truncated_and_byte_invalid_framing_is_rejected`, `every_official_archive_basename_is_classified`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` (partial coverage only) | none | `deferred` (follow-up F-1, §4) |
+| PARSE-NAME-001 (complete raw-grammar iff: raw bytes ↔ parser, malformed-input completeness, outer scanner) — required by #6 | `parse_name` (whole controller) | complete object-name grammar (raw stem/remainder → model → result converse) | none complete (obligation: raw-grammar iff + malformed-completeness acceptance mirroring the 12-route reverse-success acceptances, gated by milestone `names`) | `truncated_and_byte_invalid_framing_is_rejected`, `every_official_archive_basename_is_classified`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` (partial coverage only; full evidence not yet earned) | none | `unproved` (in-scope, later-stage under #6, §5) |
 | PARSE-NAME-002 (configured prefix literal order + kind routing) | `configured_prefix_remainder`, `kind_specific_prefix` | ordered literal global→kind prefix slicing; archive/manifest/signature prefix family per kind | `name-prefix-order`, `name-kind-prefix-routing` (contract) | `names::tests::configured_prefix_remainder_matches_ordered_literal_bytes`, `configured_name_prefixes_are_consumed_global_then_kind_specific`, `each_object_kind_uses_its_configured_prefix_family`; public matrix `name-public-prefix-matrix-acceptance.md` (local) and `name-nonutf8-prefix-acceptance.md` (local) | none | `proved` (public matrices `proved·local`) |
 | PARSE-NAME-003 (short base36 timestamp + volume) | `decode_base36`, `decode_short_timestamp`, `decode_short_volume_number`, `decode_short_interval` | `base36_digit_model` / `base36_value_model` (nonempty `0-9a-z`, `u64` overflow rejection) | `name-base36-decoder`, `name-short-timestamp`, `name-short-volume` (contract) | `names::tests::base36_decoder_matches_single_and_double_digit_values`, `names::tests::base36_decoder_rejects_empty_invalid_and_overflowing_inputs`, `names::tests::short_timestamp_decodes_base36_epoch_seconds_exactly`, `names::tests::short_timestamp_rejects_empty_invalid_and_overflowing_values`, `names::tests::short_volume_number_exhaustively_decodes_one_and_two_digits`, `names::tests::short_volume_number_rejects_empty_zero_invalid_and_overflow`, `base36_overflow_and_increment_order` | none | `proved` |
 | PARSE-NAME-004 (canonical long timestamp) | `parse_long_timestamp`, `clock_fields_valid`, `calendar_date_valid`, `calendar_day_valid`, `calendar_fields_to_unix_seconds`, `days_before_year`, `month_length`, `long_timestamp_framing_valid`, `long_timestamp_field_bounds`, `decode_long_timestamp_numeric_field`, `compose_timestamp_fields` | Gregorian calendar + UTC seconds models; year-offset constant (1901→1970 = 25,202 days) | `name-clock-field-policy`, `name-calendar-field-timestamp-conversion`, `name-unix-epoch-year-offset`, `name-timestamp-framing`, `name-timestamp-field-slices`, `name-timestamp-component-composition`, `name-long-timestamp-refinement`, `name-calendar-date-policy`, `name-calendar-day-policy`, `name-decimal-decoder` (contract + lemma) | `names::tests::clock_field_policy_matches_every_byte_and_boundary`, `names::tests::calendar_fields_convert_to_exact_unix_seconds`, `names::tests::unix_epoch_year_offset_matches_gregorian_boundaries`, `names::tests::timestamp_framing_checks_all_supported_lengths_and_delimiters`, `names::tests::timestamp_numeric_fields_use_exact_format_slices`, `names::tests::validated_timestamp_components_compose_exact_utc_seconds`, `names::tests::calendar_date_policy_rejects_out_of_profile_fields`, `names::tests::calendar_day_predicate_matches_gregorian_month_boundaries`, `every_supported_calendar_day_is_contiguous`, `gregorian_dates_and_zones_are_exact`, `month_lengths_follow_gregorian_leap_year_rules` | none | `proved` |
@@ -106,10 +111,10 @@ DanglingOverride, Termination, Operation, Path }`.
 
 | Requirement | Production symbol(s) | Independent semantic model | Existing proof reused | Native regression(s) | External assumption | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| PARSE-TAR-024, PARSE-TAR-028 (checksum admission + precedence over magic/numeric) | `tar.rs` header path via `verified::tar_helpers::checksums`, `verified::tar_number::number` | `checksums` unsigned/signed byte sum with checksum bytes as spaces; checksum field decoded as nonnegative `u64` first | `tar-checksum` (contract), `verified::tar_header_refinement::lemma_tar_header_refinement` (lemma); milestone-history lines 172, 175 | `complete_entry_extents_padding_and_checksum` | Vest `TarHeaderFmt` wire parse is the generated frontend | `proved` |
-| PARSE-TAR-025 (magic/version profile + POSIX prefix gating) | `tar.rs` header profile gate; `verified::tar_header_refinement` | exactly POSIX `ustar\0`+`00`, GNU `ustar `+` \0`, V7 eight-zero; only POSIX uses bytes 345..499 as prefix | `tar-header-wire` (lemma); milestone-history line 195 | `all_official_plain_gzip_archives_scan_and_classify`, exact profile negatives in tar tests | Vest frontend | `proved` |
+| PARSE-TAR-024, PARSE-TAR-028 (checksum admission + precedence over magic/numeric) | `verified::tar_entry::decode_header_checksum_field`, `verified::tar_entry::admit_header_checksum`; `tar.rs` header path calls them in order | checksum field decoded as nonnegative `u64` first (PARSE-TAR-028); header byte sum with checksum bytes as spaces compared for admission (PARSE-TAR-024) | `tar-checksum-field-decode-precedence` (proof `tar-checksum-field-decode`, helper `decode_header_checksum_field`), `tar-header-checksum-precedence` (helper `admit_header_checksum`) | `invalid_checksum_field_precedes_checksum_comparison_and_header_interpretation`, `checksum_mismatch_precedes_unsupported_magic_and_malformed_numeric_fields` | Vest `TarHeaderFmt` wire parse is the generated frontend | helper guarantee `proved`; production composition (decode → admit → magic/numeric) source-reviewed + native-tested; whole-controller order still `unproved` (F-2, §4) |
+| PARSE-TAR-025 (magic/version profile + POSIX prefix gating) | `verified::tar_entry::admit_tar_header_profile`; `tar.rs` header profile gate | exactly POSIX `ustar\0`+`00`, GNU `ustar `+` \0`, V7 eight-zero; only POSIX uses bytes 345..499 as prefix | `tar-header-profile-admission` (helper `admit_tar_header_profile`) | `posix_prefix_and_gnu_header_are_distinct`, `all_official_plain_gzip_archives_scan_and_classify` | Vest frontend | helper guarantee `proved` (`admit_tar_header_profile`); production composition (profile gate → POSIX-prefix gating) source-reviewed + native-tested; whole-controller order still `unproved` (F-2, §4) |
 | PARSE-TAR-011, PARSE-TAR-026, PARSE-TAR-027, PARSE-TAR-046 (numeric decoding + narrowing + raw admission under override) | `verified::tar_number::number` / `unsigned`; `tar.rs` `number`/`unsigned` | octal + GNU base-256 fold in `i128`, unsigned `u64` admission; `mode`→`u32`, `mtime`→`i64`; raw `size`/`uid`/`gid`/dev admitted even under PAX size | `tar-number` (contract); milestone-history lines 159, 173, 174, 183, 185 | `numeric_conversion_boundaries_and_interior_padding` | none | `proved` |
-| PARSE-TAR-033, PARSE-TAR-031 (ordinary type-flag mapping + device metadata) | `TarEntry::entry_type` (via `verified::tar_entry::TarEntryType`); `TarEntry::device_major`/`device_minor` | six ordinary flags → `EntryType`; zero-payload rule for non-regular | `tar-entry` contract; milestone-history lines 179, 180 | supported type matrix / non-regular payload rejection | none | `proved` |
+| PARSE-TAR-033, PARSE-TAR-031 (ordinary type-flag mapping + device metadata) | `TarEntry::entry_type` (via `verified::tar_entry::TarEntryType`); `TarEntry::device_major`/`device_minor` | seven ordinary flags → `EntryType`; zero-payload rule for non-regular | `tar-entry` contract; milestone-history lines 179, 180 | supported type matrix / non-regular payload rejection | none | `proved` |
 | PARSE-TAR-001, PARSE-TAR-002, PARSE-TAR-007, PARSE-TAR-008, PARSE-TAR-034, PARSE-TAR-045 (payload extent + padding + precedence) | `verified::tar_helpers::extent`; `verified::tar_entry_extent`; `tar.rs` cursor | extent/padding to 512 boundary; raw vs effective PAX size; `Limit`/`Truncated` before type admission | `tar-extent`, `tar-entry-extent` (contract); milestone-history lines 142, 156, 181, 192 | `complete_entry_extents_padding_and_checksum`, truncated-payload diagnostics | none | `proved` |
 | PARSE-TAR-003, PARSE-TAR-040, PARSE-TAR-043, PARSE-TAR-044, PARSE-TAR-036, PARSE-TAR-037 (PAX record/key/value + first-error) | `verified::tar_pax::ingest` / `record`; `verified::tar_time::time`; `tar.rs` `pax` | 11-slot key map; counted length-through-LF records; decimal `size`/`uid`/`gid`; signed fractional time | `tar-pax-record`, `tar-pax-time` (contract); milestone-history lines 150–152, 184, 187, 190, 191 | `malformed_and_unsupported_pax_are_not_skipped` | none | `proved` |
 | PARSE-TAR-006 (PAX global/local timing + real-entry consumption) | `verified::tar_pax::resolve_values`; `tar.rs` `resolved`/`pax` | global replace/delete, local merge, consume-after-accept | milestone-history line 153 | interleaved `x`/`L`/`K`/`g` archive | none | `proved` |
@@ -158,16 +163,19 @@ These are **named** boundaries; none silently turns project code into trusted co
 - **Rust UTF-8 decoder** for PAX `path`/`linkpath`/`uname`/`gname` charset
   validation (PARSE-TAR-041/042).
 
-### 4.2 Deferred non-release claims (`deferred`, with follow-ups)
+### 4.2 In-scope unproved work (`unproved`) and deferred non-release claims (`deferred`, with follow-ups)
 
-- **F-1 — complete `parse_name` raw-grammar iff.** The 12-route reverse-success
-  refinements (model ⇒ exact result) and the candidate/finalization/prefix
-  kernels are proved, but the converse (raw bytes ⇒ model), malformed-input
-  completeness, and the outer raw scanner are not. Follow-up: a release-gate
-  acceptance proving the raw-grammar iff and malformed completeness, mirroring
+- **F-1 — complete `parse_name` raw-grammar iff (in-scope, `unproved`, not a
+  non-release follow-up).** Issue #6 requires public filename composition with
+  input-to-result error routing, so this is a required in-scope obligation. The
+  12-route reverse-success refinements (model ⇒ exact result) and the
+  candidate/finalization/prefix kernels are proved, but the converse (raw bytes
+  ⇒ model), malformed-input completeness, and the outer raw scanner are not yet
+  proved. Required evidence: a release-gate acceptance proving the raw-grammar
+  iff and malformed completeness, mirroring
   `docs/name-short-full-volume-reverse-success-acceptance.md` for the converse
-  direction. Milestone `names` (`gate = false`) remains the covering gate.
-- **F-2 — complete `TarVolume::parse` controller refinement.** Every header/numeric/
+  direction. Milestone `names` (`gate = false`) is the covering gate (§5).
+- **F-2 — complete `TarVolume::parse` controller refinement (`deferred`).** Every header/numeric/
   PAX/checksum/extent/footer helper contract is proved, but whole-loop call order
   and first-error precedence across the full header→entry→footer sequence are not
   refined. Follow-up: a release-gate acceptance proving whole-loop error
@@ -190,13 +198,14 @@ These are **named** boundaries; none silently turns project code into trusted co
 ## 5. Acceptance gates to be earned (real milestone names, unweakened)
 
 The following `docs/assurance.toml` milestones are the covering gates for the
-deferred rows. Earning them (flipping `gate = true` with `proved = true`,
-`proof_required = true`) is later-stage work, **not** done by this plan:
+in-scope unproved rows and the deferred tar-controller row. Earning them
+(flipping `gate = true` with `proved = true`, `proof_required = true`) is
+later-stage work, **not** done by this plan:
 
-| Milestone ID (assurance.toml) | Requirements | Current gate | Blocks (deferred row) |
+| Milestone ID (assurance.toml) | Requirements | Current gate | Blocks |
 | --- | --- | --- | --- |
-| `names` | PARSE-NAME-001..007 | `gate = false`, `proved = false` | F-1 complete `parse_name` grammar iff |
-| `tar-containers` | PARSE-TAR-001..005 | `gate = false`, `proved = false` | F-2 whole `TarVolume::parse` controller |
+| `names` | PARSE-NAME-001..007 | `gate = false`, `proved = false` | F-1 complete `parse_name` grammar iff (in-scope, required by #6) |
+| `tar-containers` | PARSE-TAR-001..005 | `gate = false`, `proved = false` | F-2 whole `TarVolume::parse` controller (deferred) |
 | `chain-planning` | PARSE-CHAIN-001, PARSE-CHAIN-002 | `gate = false`, `proved = false` | whole-module controller gate (iterator adapter stays `native`/`trusted`) |
 | `reader-chain-plan-selected-accessor` | PARSE-CHAIN-002 | `gate = false`, `proved = false` | selected-position accessor is proved; gate remains off pending reader composition |
 
