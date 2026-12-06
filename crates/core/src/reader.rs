@@ -827,13 +827,12 @@ impl<'a> Catalog<'a> {
                 .map_err(ReaderError::Assembly)?;
             // The iteration view is additional to the assembler's retained
             // normalized view, and has its own preallocation metadata bound.
-            manifest
-                .records
-                .len()
-                .max(4)
-                .checked_mul(2 * std::mem::size_of::<&crate::manifest::VolumeRecord>())
-                .filter(|n| *n <= self.limits.normalization_metadata_bytes)
-                .ok_or(ReaderError::Limit)?;
+            crate::verified::reader_accounting::normalization_view_admission(
+                manifest.records.len(),
+                2 * std::mem::size_of::<&crate::manifest::VolumeRecord>(),
+                self.limits.normalization_metadata_bytes,
+            )
+            .ok_or(ReaderError::Limit)?;
             let volumes = manifest.volumes();
             let reservation = reserve_volume_scan(
                 checks,
