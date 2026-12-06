@@ -110,9 +110,11 @@ S3, or encrypted credentials. The backend receives the already-cancelled token
 before filesystem restore work begins; no claim is made about cancellation
 during an active filesystem syscall.
 
-Input-PTY hangup remains unresolved and is tracked in
-[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2); this acceptance does
-not establish safe cancellation, worker join, or result retention for input loss.
+Input-PTY hangup is tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and addressed by the
+separate [input-hangup acceptance](tui-input-hangup-acceptance.md); this
+acceptance does not establish safe cancellation, worker join, or result
+retention for input loss.
 
 ## Checklist
 

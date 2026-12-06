@@ -83,13 +83,15 @@ output, fatal signals, crashes, fixed cancellation latency, syscall
 interruption, publication races, S3, or encrypted credentials. The backend
 receives the already-cancelled token before filesystem restore work begins.
 
-Input-PTY failure is an unresolved follow-up tracked in
-[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2): closing the input PTY master hangs up the
-child's stdin, and pinned crossterm 0.29's tty poll reports only `POLLHUP`
-(never `POLLIN`) after the hangup, so its `event::poll` busy-spins and
-`event::read` never returns; the browser hangs instead of returning an input
-error. Real-terminal `SIGHUP` delivery does not demonstrate controlled
-cancellation, worker join, or result retention for that input-loss scenario.
+Input-PTY failure is tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and addressed by the
+separate [input-hangup acceptance](tui-input-hangup-acceptance.md): closing the
+input PTY master hangs up the child's stdin, and pinned crossterm 0.29's tty
+poll reports only `POLLHUP` (never `POLLIN`) after the hangup, so its
+`event::poll` busy-spins and `event::read` never returns; the browser hangs
+instead of returning an input error. Real-terminal `SIGHUP` delivery does not
+demonstrate controlled cancellation, worker join, or result retention for that
+input-loss scenario.
 
 ## Checklist
 

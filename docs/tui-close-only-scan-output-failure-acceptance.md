@@ -69,9 +69,11 @@ fixed cancellation latency, syscall interruption, S3, or formal controller
 proofs. The scan cancellation wait is cooperative; no fixed cancellation
 latency is claimed.
 
-Input-PTY hangup remains unresolved and is tracked in
-[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2); safe cancellation,
-worker join, and result retention are not demonstrated for input loss.
+Input-PTY hangup is tracked in
+[issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and addressed by the
+separate [input-hangup acceptance](tui-input-hangup-acceptance.md); this
+acceptance does not demonstrate safe cancellation, worker join, or result
+retention for input loss.
 
 ## Checklist
 

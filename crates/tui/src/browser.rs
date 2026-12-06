@@ -453,6 +453,13 @@ pub fn run_configured(
         &mut crate::terminal::Native::default(),
         |terminal, worker, cancel| -> io::Result<()> {
             loop {
+                // Pinned crossterm 0.29 reports POLLHUP without surfacing an
+                // event or error; detect the input hangup directly so the
+                // event loop fails through the owned fallible lifecycle.
+                #[cfg(target_os = "linux")]
+                if crate::terminal::input_tty_hung_up()? {
+                    return Err(io::Error::other("terminal input hung up"));
+                }
                 match worker.poll() {
                     Ok(reply) => {
                         if let Some(reply) = dispatch_reply(
@@ -666,6 +673,15 @@ pub fn run_configured(
                 }
                 if !event::poll(Duration::from_millis(50))? {
                     continue;
+                }
+                // crossterm's event::poll surfaces the input hangup as
+                // readiness, but a subsequent event::read spins on the EOF
+                // without returning an event or an error. Re-check the hangup
+                // here, before the read, so the loop fails through the owned
+                // fallible lifecycle instead of spinning.
+                #[cfg(target_os = "linux")]
+                if crate::terminal::input_tty_hung_up()? {
+                    return Err(io::Error::other("terminal input hung up"));
                 }
                 let Some(code) = pressed_key(event::read()?) else {
                     continue;
