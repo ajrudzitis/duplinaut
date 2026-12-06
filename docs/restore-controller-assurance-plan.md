@@ -171,7 +171,7 @@ create/rename errors, and cleanup-authority decisions:
 `cancellation_rename_race_success_wins_and_wrapper_cleanup_warns`,
 `outer_stage_decision_separates_owned_retry_and_uncertain_results`,
 `existing_destinations_never_replaced_and_preflight_limits_do_not_stage`. These
-prove project-owned decisions **conditional on syscall outcomes**, not the kernel
+tests exercise project-owned decisions **conditional on syscall outcomes**, not the kernel
 or the filesystem: `SRC-LINUX-EXT4`/`SRC-LINUX-VFS` show a rename can mutate the
 namespace and still return a late error, so an errno never authorizes
 no-change claims. Production `Native` hooks are no-ops; test hooks synthesize
