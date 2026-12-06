@@ -8,15 +8,17 @@ Published [release compatibility contract v1.0](capabilities.md#release-compatib
 ([issue #3](https://github.com/ajrudzitis/duplinaut/issues/3)):
 
 - Declared release-contract version: **1.0**.
-- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`.
+- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce` (hosted Linux
+  assurance + Duvet Pages in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935)).
 - Target/toolchain: Rust `1.98.0`, macOS local assurance.
 - Dispositions: 3.0.7 plain/symmetric/public-key/signed full chains **supported**
-  (all three dates, run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167));
+  (all three dates, run [41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167),
+  which tested the earlier commit `2535497` and predates the baseline);
   historical 0.8.23/2.1.3/3.2.1 corpora **parser/chain/delta observations** with
   full-chain reconstruction **unsupported/untested**; AES-128/AES-192/RSA-2048/
   signing-subkey/expired-signer fixtures **probe-only**; CMS/PKCS#7, SED,
-  AEAD/SEIPDv2/v6, and unlisted algorithms **unsupported/untested** with public
-  error categories and representative regressions.
+  SEIPDv2, GnuPG AEAD, and unlisted algorithms **unsupported/untested** with
+  public error categories and representative regressions.
 - Independent review and a dedicated hosted contract run are **pending**.
 
 This is a documentation contract based on the existing fixture inventory and

@@ -1,6 +1,6 @@
 # Native OpenPGP adapter profile
 
-This records the supported profile for [PARSE-ENV-002..016](parsing-requirements.md#parse-env-002). Native implementation evidence and the independent review are in [openpgp-implementation.md](openpgp-implementation.md). The initial profile accepts authenticated SEIPDv1 archives. SEIPDv2/v6, proprietary GnuPG AEAD, unauthenticated SED, additional algorithms, and general certificate-validity policy remain follow-up work.
+This records the supported profile for [PARSE-ENV-002..016](parsing-requirements.md#parse-env-002). Native implementation evidence and the independent review are in [openpgp-implementation.md](openpgp-implementation.md). The initial profile accepts authenticated SEIPDv1 archives. SEIPDv2 (tag 18 version 2), proprietary GnuPG AEAD (tag 20), unauthenticated SED, additional algorithms, and general certificate-validity policy remain follow-up work.
 
 ## Release contract disposition
 
@@ -18,11 +18,11 @@ This profile maps to the contract as follows:
   AES-192 symmetric, RSA-2048 PKESKv3 (all integrity-only), and the Ed25519
   signing-subkey and expired-historical-signer probes (both configured signer
   authorization).
-- **Unsupported/untested:** unauthenticated SED (tag 9), AEAD/SEIPDv2/v6
-  (tag 20), CMS/PKCS#7 `.p7m`, and unlisted algorithms. These map to
-  `CryptoError::Unsupported` (or the `.p7m` `UnsupportedEnvelope` classification)
-  and are documented with their public error categories and representative
-  regressions in the contract table.
+- **Unsupported/untested:** unauthenticated SED (tag 9), SEIPDv2 (tag 18
+  version 2), proprietary GnuPG AEAD (tag 20), CMS/PKCS#7 `.p7m`, and unlisted
+  algorithms. These map to `CryptoError::Unsupported` (or the `.p7m`
+  `UnsupportedEnvelope` classification) and are documented with their public
+  error categories and representative regressions in the contract table.
 
 ## Pinned upstream reference
 

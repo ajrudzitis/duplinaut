@@ -16,9 +16,14 @@ recorded backup dates. Historical parser/chain/delta observations and
 single-object crypto probes are kept distinct from full-chain reconstruction;
 passing one does not promote the other.
 
-- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`
+- Tested source SHA: `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`, with hosted
+  Linux assurance + Duvet Pages in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 - Toolchain/target: Rust `1.98.0`; macOS local assurance; hosted Linux assurance
   and Duvet Pages for the full-chain rows.
+- Full-chain evidence: the full-chain rows' [run 41835819167](https://github.com/ajrudzitis/duplinaut/actions/runs/41835819167)
+  predates this baseline and tested the earlier commit `2535497`; it is not
+  evidence at `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`. Single-object and
+  rejection receipts keep their own local source identities.
 - Independent review of this contract and a dedicated hosted contract run are
   pending.
 
@@ -91,17 +96,18 @@ unsigned or mixed-envelope read profile.
 
 These are outside the release contract. Each lists its documented public error
 category and, where a representative regression actually exists, the exact test.
-No CMS/PKCS#7, unauthenticated SED, AEAD/SEIPDv2/v6, or unlisted algorithm is
-advertised as supported. Where no dedicated adversarial fixture exists, the
+No CMS/PKCS#7, unauthenticated SED, SEIPDv2, GnuPG AEAD, or unlisted algorithm
+is advertised as supported. Where no dedicated adversarial fixture exists, the
 rejection mechanism is the adapter's algorithm/wrapper dispatch (documented in
 PARSE-ENV-007/008); no guaranteed version-detection or rejection feature is
 implied beyond that policy.
 
 | Format / policy | Public error category | Representative regression | Disposition |
 | --- | --- | --- | --- |
-| CMS/PKCS#7 (`GPGSM`, `.p7m`) envelopes | Discovery marks the object `DiscoveryStatus::UnsupportedEnvelope`; a required `.p7m` object is not completed evidence, so chain reads fail with `ReaderError::Chain(ChainError::InvalidAnchor)` or `ReaderError::MissingVolume { number }`. No CMS decoding is attempted | `official_unsupported_semantic_duplicate_preserves_plain_snapshot_and_required_open_set` (hosted run [42364598270](https://github.com/ajrudzitis/duplinaut/actions/runs/42364598270)); the full `.p7m` suite covers manifests, volumes, and signature archives per object kind | **unsupported/untested** |
+| CMS/PKCS#7 (`GPGSM`, `.p7m`) envelopes | Discovery marks the object `DiscoveryStatus::UnsupportedEnvelope`; a required `.p7m` object is not completed evidence, so chain reads fail with a full-manifest anchor rejection (`ReaderError::Chain(ChainError::InvalidAnchor)`), a missing incremental transition (`ReaderError::Chain(ChainError::Missing)`), or a missing volume (`ReaderError::MissingVolume { number }`). No CMS decoding is attempted | `official_unsupported_semantic_duplicate_preserves_plain_snapshot_and_required_open_set` (hosted run [42364598270](https://github.com/ajrudzitis/duplinaut/actions/runs/42364598270)); `official_pkcs7_full_manifest_is_visible_but_cannot_be_a_chain_anchor` asserts `InvalidAnchor`, `official_pkcs7_first_incremental_manifest_is_visible_but_leaves_missing_transition` and `official_pkcs7_final_incremental_manifest_is_visible_but_leaves_missing_transition` assert `Chain(ChainError::Missing)`, and the `.p7m` volume/archive suite covers `MissingVolume` and per-object-kind visibility | **unsupported/untested** |
 | Unauthenticated SED (OpenPGP tag 9) | `ReaderError::Crypto(CryptoError::Unsupported)` via the adapter wrapper dispatch (PARSE-ENV-007); never a weaker decryption fallback | No dedicated SED fixture; policy-declared rejection only | **unsupported/untested** |
-| AEAD / SEIPDv2 / SEIPDv6 (tag 20) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-007); follow-up requiring independent fixture evidence | No dedicated AEAD/SEIPDv2/v6 fixture; policy-declared rejection only | **unsupported/untested** |
+| SEIPDv2 (tag 18 version 2) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-007); follow-up requiring independent fixture evidence | No dedicated SEIPDv2 fixture; policy-declared rejection only | **unsupported/untested** |
+| Proprietary GnuPG AEAD (tag 20) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-007); follow-up requiring independent fixture evidence | No dedicated GnuPG AEAD fixture; policy-declared rejection only | **unsupported/untested** |
 | Unlisted key/session/hash algorithms (DSA, ElGamal, other curves, SHA1/MD5 signatures, v2/v3/v5/v6 keys, PQC) | `ReaderError::Crypto(CryptoError::Unsupported)` (PARSE-ENV-008) | `public_crypto_reader_rejects_unsupported_pkesk_algorithm_without_snapshot` (mutates the v3 PKESK algorithm octet to unsupported value 99; returns `CryptoError::Unsupported` with no snapshot) | **unsupported/untested** |
 
 The precise configurable resource defaults and format requirements are specified
@@ -117,7 +123,7 @@ repository fits them.
 | History | Discover catalog metadata, plan full-plus-incremental chains, browse snapshots, select byte-valued paths, and build restore plans | Controller/resource proofs remain incomplete; unsupported entries can be shown where metadata permits but cannot be restored |
 | Producer evidence | The checked-in producer/profile rows and their evidence levels are listed in the contract above; full-chain snapshot claims are limited to the four 3.0.7 rows | Fixture presence or producer-side restore is not by itself evidence that this reader can reconstruct that profile |
 | Containers and deltas | Bounded plain/gzip envelopes, manifests, tar records, signatures, librsync signatures/deltas, and ordered multipart assembly have implementations and official-fixture tests | Full parser/controller proofs, some historical forms, footer-bearing replay, and additional multipart cases remain open; check the requirement ledger for each format |
-| OpenPGP | Native reader composition for the three recorded duplicity 3.0.7 OpenPGP full-chain rows (symmetric, public-key, signed), plus the specifically listed one-object probes | The probes do not establish equivalent full-chain compatibility. Uses the pinned rPGP adapter; SEIPDv2/v6, GnuPG AEAD, unauthenticated SED, CMS/GPGSM `.p7m`, unlisted algorithms, and complete-reader proof are not supported claims. See [profile and boundary](openpgp-profile.md) |
+| OpenPGP | Native reader composition for the three recorded duplicity 3.0.7 OpenPGP full-chain rows (symmetric, public-key, signed), plus the specifically listed one-object probes | The probes do not establish equivalent full-chain compatibility. Uses the pinned rPGP adapter; SEIPDv2, GnuPG AEAD, unauthenticated SED, CMS/GPGSM `.p7m`, unlisted algorithms, and complete-reader proof are not supported claims. See [profile and boundary](openpgp-profile.md) |
 | Restoration | Linux native restoration of selected regular files, directories, and symlinks, with supported ordinary permissions and modification times; publication uses private staging and no-replace rename | Other operating systems, ownership, special files, ACL/xattr fidelity, hard links, crash recovery/durability, and hostile same-UID or privileged writers are outside the contract. The full filesystem controller is not formally proved. See [Linux profile](restore-linux.md) |
 | Terminal UI | Accepted bounded browsing/restoration experience: local/S3 history, snapshot selection, frozen previews, explicit native Linux restoration, and no-echo OpenPGP unlocking for the recorded 3.0.7 profiles; [closeout evidence](../crates/tui/README.md#browsing-and-restoration-closeout) | [Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) remains unresolved: no safe cancellation, worker join, or result retention is demonstrated for input loss. Live S3 testing (workstream 4) and controller proofs (workstream 7) remain open. There is no bucket mutation or automatic restore on startup |
 
