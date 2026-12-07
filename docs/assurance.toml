@@ -1086,19 +1086,94 @@ tests = [
 ]
 
 [[milestone]]
-id = "restore-selection"
-gate = false
-requirements = ["RESTORE-001", "RESTORE-005"]
+id = "restore-ui-controller"
+gate = true
+requirements = ["RESTORE-UI-006", "RESTORE-UI-007"]
 specified = true
 implemented = true
-proved = false
+proved = true
 tested = true
 reviewed = true
 proof_required = true
-# Selection only; destination/filesystem obligations remain pending.
+# Slice 5 first increment: worker-dispatch bookkeeping only. The total contracts
+# prove strict successful-ID growth, single-active admission and matching-only
+# reply retirement; Worker::send/poll call these transitions. Capacity-one mpsc
+# queues, delivery, spawn and JoinHandle remain trusted std boundaries.
+# Still open: frozen snapshot/roots/destination/summary retention (UI-006),
+# cancellation-token/running/cancellation-requested controller refinement
+# (UI-007), acknowledgment disarming and exact restore+Enter execution (UI-004),
+# backend/profile rejection (UI-005), typed outcomes (UI-008), definite-only
+# retry admission (UI-009), cancel-close-drain-join/result retention (UI-012),
+# escaped identities (UI-010), metadata bounds/ownership (UI-011), read-only
+# source/secret protection (UI-013), and full frontend acceptance evidence
+# (UI-014). Terminal/key/channel delivery stays trusted.
+implementations = [
+  { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin" },
+  { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply" },
+  { path = "crates/tui/src/worker.rs", symbol = "send" },
+  { path = "crates/tui/src/worker.rs", symbol = "poll" }
+]
+proofs = [
+  { id = "frontend-dispatch-begin", requirement = "RESTORE-UI-006", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin", kind = "contract" },
+  { id = "frontend-dispatch-reply", requirement = "RESTORE-UI-007", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply", kind = "contract" }
+]
+tests = [
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_idle_sets_active_and_last" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_active_fails" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_with_stale_id_fails" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::matching_reply_clears_active_and_preserves_last" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::stale_reply_leaves_active_and_last_unchanged" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::sequential_begin_reply_round_trip" },
+  { package = "duplicity-tui", name = "worker::tests::stale_ids_do_not_clear_current_operation_and_panics_are_unavailable" }
+]
+
+[[milestone]]
+id = "restore-selection"
+gate = true
+requirements = ["RESTORE-001", "RESTORE-005"]
+specified = true
+implemented = true
+proved = true
+tested = true
+reviewed = true
+proof_required = true
+# Whole build selection refinement; destination/filesystem and frozen-request
+# frontend obligations remain pending. Snapshot/iterator/lookup/type facts and
+# Vec/allocator/layout are the documented native boundary (see Slice 1 plan).
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
-proofs = []
-tests = [{ package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" }, { package = "duplicity-core", name = "restore_plan_rejects_selected_special_types_missing_roots_and_budget_exhaustion" }, { package = "duplicity-core", name = "restore_plan_distinguishes_byte_paths_and_component_prefix_siblings" }]
+proofs = [
+  { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" },
+  { id = "restore-selection-membership", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "entry_selected", kind = "contract" },
+  { id = "restore-selection-scan-roots", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "scan_roots_for_path", kind = "contract" },
+  { id = "restore-selection-whole-build", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_build.rs", symbol = "build_selection", kind = "contract" },
+  { id = "restore-selection-whole-build-rejection", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_build.rs", symbol = "build_selection", kind = "contract" }
+]
+tests = [
+  { package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" },
+  { package = "duplicity-core", name = "restore_plan_rejects_selected_special_types_missing_roots_and_budget_exhaustion" },
+  { package = "duplicity-core", name = "restore_plan_distinguishes_byte_paths_and_component_prefix_siblings" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_checks_clamp_exact_limit_and_one_over" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_rejects_multiply_and_add_overflow" },
+  { package = "duplicity-core", name = "verified::restore_plan_accounting::tests::restore_plan_metadata_admission_uses_production_sizes" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_equal_path" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_strict_descendant" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_strict_ancestor" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_unrelated_paths" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_near_prefix_sibling" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_empty_root" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_no_roots" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_first_root_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_later_root_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_no_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_exact_limit_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_one_over_limit" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_near_prefix_sibling" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_overflow" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_admission_precedes_allocation_and_iteration" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_candidate_and_unsupported_errors_have_exact_precedence" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_overlap_is_one_ordered_pass_with_exact_scan_budget" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_empty_state_and_internal_empty_roots_do_not_charge_candidates" }
+]
 
 [[milestone]]
 id = "reader-orchestration"
@@ -1761,8 +1836,11 @@ tested = true
 reviewed = true
 proof_required = true
 # Native acceptance only; exact controller/kernel refinement remains pending.
-implementations = [{ path = "crates/core/src/restore_linux.rs", symbol = "restore_with" }, { path = "crates/core/src/restore_linux.rs", symbol = "clear_acl" }, { path = "crates/core/src/verified/restore_acl.rs", symbol = "record_acl_absence" }, { path = "crates/core/src/verified/restore_staging.rs", symbol = "decide_outer_stage" }, { path = "crates/core/src/restore_linux.rs", symbol = "cleanup_call" }, { path = "crates/core/src/verified/restore_cleanup.rs", symbol = "admit_cleanup_attempt" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "advance_write_offset" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "next_write_chunk_end" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "commit_write_chunk" }, { path = "crates/core/src/verified/restore_finalize.rs", symbol = "advance_finalization_cursor" }, { path = "crates/core/src/verified/restore_file_size.rs", symbol = "file_size_matches" }, { path = "crates/core/src/verified/restore_work.rs", symbol = "decrement_forward_work" }, { path = "crates/core/src/verified/restore_publication.rs", symbol = "decide_publication_cleanup" }, { path = "crates/core/src/verified/restore_publication_attempt.rs", symbol = "advance_publication_attempt" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "restore_preflight" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "cleanup_schedule_bound" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "charge_name_metadata" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "advance_restore_preflight_summary" }, { path = "crates/core/src/verified/restore_time.rs", symbol = "validate_restore_time" }]
+implementations = [{ path = "crates/core/src/restore_linux.rs", symbol = "restore_with" }, { path = "crates/core/src/restore_linux.rs", symbol = "clear_acl" }, { path = "crates/core/src/verified/restore_acl.rs", symbol = "record_acl_absence" }, { path = "crates/core/src/verified/restore_staging.rs", symbol = "decide_outer_stage" }, { path = "crates/core/src/restore_linux.rs", symbol = "cleanup_call" }, { path = "crates/core/src/verified/restore_cleanup.rs", symbol = "admit_cleanup_attempt" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "advance_write_offset" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "next_write_chunk_end" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "commit_write_chunk" }, { path = "crates/core/src/verified/restore_finalize.rs", symbol = "advance_finalization_cursor" }, { path = "crates/core/src/verified/restore_file_size.rs", symbol = "file_size_matches" }, { path = "crates/core/src/verified/restore_work.rs", symbol = "decrement_forward_work" }, { path = "crates/core/src/verified/restore_publication.rs", symbol = "decide_publication_cleanup" }, { path = "crates/core/src/verified/restore_publication_attempt.rs", symbol = "advance_publication_attempt" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "restore_preflight" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "cleanup_schedule_bound" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "charge_name_metadata" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "advance_restore_preflight_summary" }, { path = "crates/core/src/verified/restore_time.rs", symbol = "validate_restore_time" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_entry_attempted" }]
 proofs = [
+  { id = "linux-creation-journal", requirement = "RESTORE-012", path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt", kind = "contract" },
+  { id = "linux-creation-journal-preservation", requirement = "RESTORE-013", path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt", kind = "contract" },
+  { id = "linux-creation-journal-cleanup", requirement = "RESTORE-013", path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_entry_attempted", kind = "contract" },
   { id = "linux-acl-clear-evidence", requirement = "RESTORE-016", path = "crates/core/src/verified/restore_acl.rs", symbol = "record_acl_absence", kind = "contract" },
   { id = "linux-publication-attempt-once", requirement = "RESTORE-020", path = "crates/core/src/verified/restore_publication_attempt.rs", symbol = "advance_publication_attempt", kind = "contract" },
   { id = "linux-regular-file-size-check", requirement = "RESTORE-017", path = "crates/core/src/verified/restore_file_size.rs", symbol = "file_size_matches", kind = "contract" },
@@ -1782,6 +1860,9 @@ proofs = [
   { id = "linux-restore-time-validation", requirement = "RESTORE-011", path = "crates/core/src/verified/restore_time.rs", symbol = "validate_restore_time", kind = "contract" }
 ]
 tests = [
+  { package = "duplicity-core", name = "verified::restore_journal::tests::journal_arm_marks_attempted" },
+  { package = "duplicity-core", name = "verified::restore_journal::tests::journal_success_commits_created" },
+  { package = "duplicity-core", name = "verified::restore_journal::tests::journal_failure_remains_possibly_created" },
   { package = "duplicity-core", name = "verified::restore_acl::tests::acl_clear_requires_absence_evidence_for_each_applicable_attribute" },
   { package = "duplicity-core", name = "verified::restore_publication_attempt::tests::publication_attempt_is_one_shot_and_terminal" },
   { package = "duplicity-core", name = "verified::restore_file_size::tests::file_size_comparison_requires_exact_nonnegative_observation" },

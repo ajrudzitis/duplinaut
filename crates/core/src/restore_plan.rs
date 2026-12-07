@@ -2,6 +2,12 @@
 //! Filesystem publication, source provenance and controller proofs are separate.
 use crate::path::BackupPath;
 use crate::state::{SnapshotEntry, SnapshotState};
+use crate::verified::restore_build::{
+    build_selection, SelectionAdapters, SelectionEntry, SelectionLayout,
+};
+use vstd::prelude::*;
+
+verus! {
 
 #[derive(Clone, Copy, Debug)]
 pub struct RestorePlanLimits {
@@ -35,18 +41,10 @@ pub enum RestorePlanError<'a> {
         path: &'a BackupPath,
     },
 }
-pub struct PlannedEntry<'a> {
-    path: &'a BackupPath,
-    entry: &'a SnapshotEntry,
 }
-impl<'a> PlannedEntry<'a> {
-    pub fn path(&self) -> &'a BackupPath {
-        self.path
-    }
-    pub fn entry(&self) -> &'a SnapshotEntry {
-        self.entry
-    }
-}
+
+pub type PlannedEntry<'a> = SelectionEntry<'a, SnapshotEntry>;
+
 pub struct RestorePlan<'a> {
     entries: Vec<PlannedEntry<'a>>,
 }
@@ -81,66 +79,34 @@ impl<'a> RestorePlan<'a> {
         roots: Option<&[BackupPath]>,
         limits: RestorePlanLimits,
     ) -> Result<Self, RestorePlanError<'a>> {
-        if state.len() > limits.max_state_entries {
-            return Err(RestorePlanError::Limit);
-        }
-        if let Some(roots) = roots {
-            if roots.len() > limits.max_roots {
-                return Err(RestorePlanError::Limit);
-            }
-            for (index, root) in roots.iter().enumerate() {
-                if state.get(root).is_none() {
-                    return Err(RestorePlanError::MissingSelection { index });
-                }
-            }
-        }
-        // Output can never exceed the source map. Exact reservation avoids
-        // geometric growth; pinned standard allocation/capacity is trusted.
-        let capacity = state.len().min(limits.max_entries);
-        capacity
-            .checked_mul(std::mem::size_of::<PlannedEntry<'_>>())
-            .and_then(|bytes| bytes.checked_add(std::mem::size_of::<Self>()))
-            .filter(|bytes| *bytes <= limits.max_metadata_bytes)
-            .ok_or(RestorePlanError::Limit)?;
-        let mut entries = Vec::new();
-        entries
-            .try_reserve_exact(capacity)
-            .map_err(|_| RestorePlanError::Allocation)?;
-        let mut checks = 0usize;
-        for (path, entry) in state.entries() {
-            let included = if let Some(roots) = roots {
-                let mut included = false;
-                for root in roots {
-                    checks = checks
-                        .checked_add(1)
-                        .filter(|checks| *checks <= limits.max_candidate_checks)
-                        .ok_or(RestorePlanError::Limit)?;
-                    if path.components().starts_with(root.components())
-                        || root.components().starts_with(path.components())
-                    {
-                        included = true;
-                        break;
-                    }
-                }
-                included
-            } else {
-                checks = checks
-                    .checked_add(1)
-                    .filter(|checks| *checks <= limits.max_candidate_checks)
-                    .ok_or(RestorePlanError::Limit)?;
-                true
-            };
-            if included {
-                if !entry.supported_restore_type() {
-                    return Err(RestorePlanError::Unsupported { path });
-                }
-                if entries.len() >= limits.max_entries {
-                    return Err(RestorePlanError::Limit);
-                }
-                entries.push(PlannedEntry { path, entry });
-            }
-        }
-        Ok(Self { entries })
+        // Trusted facts: the snapshot iterator enumerates its unique borrowed
+        // rows; lookup and type classification report snapshot facts; std's
+        // reservation either fails or returns an empty, adequately sized Vec.
+        // All admission, selection, insertion and rejection live in Verus.
+        let iter = state
+            .entries()
+            .map(|(path, entry)| SelectionEntry { path, entry });
+        let adapters = SelectionAdapters {
+            present: |root: &BackupPath| state.get(root).is_some(),
+            supported: |entry: &SnapshotEntry| entry.supported_restore_type(),
+            reserve: |capacity| {
+                let mut entries = Vec::new();
+                entries.try_reserve_exact(capacity).ok()?;
+                Some(entries)
+            },
+        };
+        build_selection(
+            iter,
+            state.len(),
+            roots,
+            limits,
+            SelectionLayout {
+                per_entry_bytes: std::mem::size_of::<PlannedEntry<'_>>(),
+                overhead_bytes: std::mem::size_of::<Self>(),
+            },
+            adapters,
+        )
+        .map(|entries| Self { entries })
     }
     pub fn entries(&self) -> &[PlannedEntry<'a>] {
         &self.entries
