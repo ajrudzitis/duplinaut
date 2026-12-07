@@ -32,6 +32,7 @@ pub(crate) mod reader_volume_scan;
 pub(crate) mod restore_acl;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_budget;
+pub(crate) mod restore_build;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_cleanup;
 #[cfg(target_os = "linux")]

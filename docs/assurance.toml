@@ -1087,20 +1087,24 @@ tests = [
 
 [[milestone]]
 id = "restore-selection"
-gate = false
+gate = true
 requirements = ["RESTORE-001", "RESTORE-005"]
 specified = true
 implemented = true
-proved = false
+proved = true
 tested = true
 reviewed = true
 proof_required = true
-# Selection only; destination/filesystem obligations remain pending.
+# Whole build selection refinement; destination/filesystem and frozen-request
+# frontend obligations remain pending. Snapshot/iterator/lookup/type facts and
+# Vec/allocator/layout are the documented native boundary (see Slice 1 plan).
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
 proofs = [
   { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" },
   { id = "restore-selection-membership", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "entry_selected", kind = "contract" },
-  { id = "restore-selection-scan-roots", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "scan_roots_for_path", kind = "contract" }
+  { id = "restore-selection-scan-roots", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "scan_roots_for_path", kind = "contract" },
+  { id = "restore-selection-whole-build", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_build.rs", symbol = "build_selection", kind = "contract" },
+  { id = "restore-selection-whole-build-rejection", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_build.rs", symbol = "build_selection", kind = "contract" }
 ]
 tests = [
   { package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" },
@@ -1122,7 +1126,11 @@ tests = [
   { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_exact_limit_match" },
   { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_one_over_limit" },
   { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_near_prefix_sibling" },
-  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_overflow" }
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_overflow" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_admission_precedes_allocation_and_iteration" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_candidate_and_unsupported_errors_have_exact_precedence" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_overlap_is_one_ordered_pass_with_exact_scan_budget" },
+  { package = "duplicity-core", name = "verified::restore_build::tests::whole_build_empty_state_and_internal_empty_roots_do_not_charge_candidates" }
 ]
 
 [[milestone]]
