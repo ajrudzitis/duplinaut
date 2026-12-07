@@ -1,13 +1,15 @@
 # Parser and chain-planning assurance plan
 
-Status: plan only. This document is the required first criterion for
+Status: obligation plan with local F-1 acceptance. This document is the required
+first criterion for
 [issue #6](https://github.com/ajrudzitis/duplinaut/issues/6) (workstream 5). It
 defines a **finite** obligation table that binds each release-critical parser and
 chain-planning requirement to its production symbols, an independent semantic
 model, the existing accepted proof, the named native regression(s), and any
-external assumption. It does **not** add proofs, flip assurance gates, or edit
-`docs/assurance.toml` / `.duvet/snapshot.txt`. No requirement row in this table is
-left TBD, and no project-owned row is silently demoted to trusted code.
+external assumption. The F-1 status below reflects the complete raw-grammar
+proof and the `names` assurance gate; other obligations retain their scoped
+status. No requirement row is left TBD, and no project-owned row is silently
+demoted to trusted code.
 
 The requirement IDs, proof module names, milestone names, test names, and file
 paths below are real and taken from `docs/parsing-requirements.md`,
@@ -47,10 +49,10 @@ The release grammar is finite and bounded to exactly:
 - The three envelope termination profiles (`Termination::Data`,
   `Termination::Signatures`, `Termination::Encrypted`).
 
-In scope but unproved (later-stage work under #6, §5): the complete
-`parse_name` raw-grammar iff and its malformed-input/outer-scanner completeness.
-Issue #6 requires public filename composition with input-to-result error routing,
-so this is a required, in-scope obligation — not a non-release follow-up. Out of
+The complete `parse_name` raw-grammar iff, including malformed-input and
+outer-scanner completeness, is now locally proved under the `names` gate
+([F-1 acceptance](name-raw-grammar-iff-acceptance.md)). Issue #6 requires this
+public filename composition with exact input-to-result error routing. Out of
 scope for this plan (deferred non-release claims, §4): the whole
 `TarVolume::parse` controller call-order/error-precedence refinement, the opaque
 `impl Iterator` adapters, allocation/allocator internals, and Rust/Vest
@@ -77,8 +79,9 @@ with `ObjectName { kind, start, end, volume, envelope, partial, short }` and
 `NameError { Configuration, Limit, Malformed, Ambiguous }`. `parse_name` runs
 `validate_name_preflight` (PARSE-NAME-009 → PARSE-NAME-008) then the
 post-preflight controller, whose contract (`parse_name_after_preflight` /
-`parse_name_preflight_result_model`) folds the twelve-table candidate results
-through `merge_name_candidate` and `finalize_name_classification`.
+`parse_name_grammar_model`) folds the twelve-table candidate results
+through `merge_name_candidate` and `finalize_name_classification`. The public
+contract equates the result with this total model, including preflight errors.
 
 | Requirement | Production symbol(s) | Independent semantic model | Existing proof reused | Native regression(s) | External assumption | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -87,7 +90,7 @@ through `merge_name_candidate` and `finalize_name_classification`.
 | PARSE-NAME-001 (candidate accumulation + ambiguity guard) | `merge_name_candidate` | `name_candidate_merge_model` (left fold; equal results merge, distinct results → `Ambiguous`) | `name-candidate-accumulation` (contract) | `names::tests::name_candidate_accumulator_preserves_none_and_equal_results_and_rejects_conflicts`, `successful_name_survives_a_malformed_overlapping_kind_stem` | none | `proved` |
 | PARSE-NAME-001 (final classification: unrelated / recognized-malformed / valid) | `finalize_name_classification` | `name_finalization_model` (`Some` → `Ok`, `None`+recognized → `Malformed`, else `Ok(None)`) | `name-final-classification` (contract) | `names::tests::name_finalizer_covers_candidate_recognition_state_matrix`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` | none | `proved` |
 | PARSE-NAME-001 (per-route body field composition → exact `ObjectName`, all 12 routes) | `body` (12 route arms), `select_body_route`, `body_route_partition` | `selected_body_route_model`, `body_route_count_model` (exact-one-route partition); per-route raw-body models (`*_model` spec fns) | reverse-success `parse_name` refinements: short `FullVolume`/`FullManifest`/`FullSignatures`/`IncrementalManifest`/`IncrementalSignatures` accepted (hosted runs 42206417102, 42212428925, 42216748228, 42222073830, 42226579773) | `name-short-full-volume-reverse-success-acceptance.md`, `name-short-full-manifest-reverse-success-acceptance.md`, `name-short-full-signatures-reverse-success-acceptance.md`, `name-short-incremental-manifest-reverse-success-acceptance.md`, `name-short-incremental-signatures-reverse-success-acceptance.md`; 24/18-case raw-body matrices | none | `proved` (5 short routes) / `proved·local` (short IncrementalVolume + 6 long routes: FullManifest, FullSignatures, IncrementalManifest, IncrementalSignatures, IncrementalVolume, FullVolume) |
-| PARSE-NAME-001 (complete raw-grammar iff: raw bytes ↔ parser, malformed-input completeness, outer scanner) — required by #6 | `parse_name` (whole controller) | complete object-name grammar (raw stem/remainder → model → result converse) | none complete (obligation: raw-grammar iff + malformed-completeness acceptance mirroring the 12-route reverse-success acceptances, gated by milestone `names`) | `truncated_and_byte_invalid_framing_is_rejected`, `every_official_archive_basename_is_classified`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` (partial coverage only; full evidence not yet earned) | none | `unproved` (in-scope, later-stage under #6, §5) |
+| PARSE-NAME-001 (complete raw-grammar iff: raw bytes ↔ parser, malformed-input completeness, outer scanner) — required by #6 | `parse_name`, `parse_name_after_preflight`, `body`, `name_candidate_remainders` | total `parse_name_grammar_model`; `name_body_grammar_model` over the existing twelve raw-body models | `names`: public/post-preflight exact-result contracts, dispatched body iff, `lemma_name_body_grammar_candidate`; existing exact scanner and candidate controller | `public_parse_name_raw_grammar_rejects_truncations_and_invalid_body_bytes`, `public_parse_name_matches_all_configured_prefix_rows`, `public_parse_name_malformed_routing_matrix`, `every_official_archive_basename_is_classified`, `parse_name_finalizes_unrelated_malformed_and_valid_candidates` | none | `proved·local` ([acceptance](name-raw-grammar-iff-acceptance.md); hosted Linux pending) |
 | PARSE-NAME-002 (configured prefix literal order + kind routing) | `configured_prefix_remainder`, `kind_specific_prefix` | ordered literal global→kind prefix slicing; archive/manifest/signature prefix family per kind | `name-prefix-order`, `name-kind-prefix-routing` (contract) | `names::tests::configured_prefix_remainder_matches_ordered_literal_bytes`, `configured_name_prefixes_are_consumed_global_then_kind_specific`, `each_object_kind_uses_its_configured_prefix_family`; public matrix `name-public-prefix-matrix-acceptance.md` (local) and `name-nonutf8-prefix-acceptance.md` (local) | none | `proved` (public matrices `proved·local`) |
 | PARSE-NAME-003 (short base36 timestamp + volume) | `decode_base36`, `decode_short_timestamp`, `decode_short_volume_number`, `decode_short_interval` | `base36_digit_model` / `base36_value_model` (nonempty `0-9a-z`, `u64` overflow rejection) | `name-base36-decoder`, `name-short-timestamp`, `name-short-volume` (contract) | `names::tests::base36_decoder_matches_single_and_double_digit_values`, `names::tests::base36_decoder_rejects_empty_invalid_and_overflowing_inputs`, `names::tests::short_timestamp_decodes_base36_epoch_seconds_exactly`, `names::tests::short_timestamp_rejects_empty_invalid_and_overflowing_values`, `names::tests::short_volume_number_exhaustively_decodes_one_and_two_digits`, `names::tests::short_volume_number_rejects_empty_zero_invalid_and_overflow`, `base36_overflow_and_increment_order` | none | `proved` |
 | PARSE-NAME-004 (canonical long timestamp) | `parse_long_timestamp`, `clock_fields_valid`, `calendar_date_valid`, `calendar_day_valid`, `calendar_fields_to_unix_seconds`, `days_before_year`, `month_length`, `long_timestamp_framing_valid`, `long_timestamp_field_bounds`, `decode_long_timestamp_numeric_field`, `compose_timestamp_fields` | Gregorian calendar + UTC seconds models; year-offset constant (1901→1970 = 25,202 days) | `name-clock-field-policy`, `name-calendar-field-timestamp-conversion`, `name-unix-epoch-year-offset`, `name-timestamp-framing`, `name-timestamp-field-slices`, `name-timestamp-component-composition`, `name-long-timestamp-refinement`, `name-calendar-date-policy`, `name-calendar-day-policy`, `name-decimal-decoder` (contract + lemma) | `names::tests::clock_field_policy_matches_every_byte_and_boundary`, `names::tests::calendar_fields_convert_to_exact_unix_seconds`, `names::tests::unix_epoch_year_offset_matches_gregorian_boundaries`, `names::tests::timestamp_framing_checks_all_supported_lengths_and_delimiters`, `names::tests::timestamp_numeric_fields_use_exact_format_slices`, `names::tests::validated_timestamp_components_compose_exact_utc_seconds`, `names::tests::calendar_date_policy_rejects_out_of_profile_fields`, `names::tests::calendar_day_predicate_matches_gregorian_month_boundaries`, `every_supported_calendar_day_is_contiguous`, `gregorian_dates_and_zones_are_exact`, `month_lengths_follow_gregorian_leap_year_rules` | none | `proved` |
@@ -163,18 +166,19 @@ These are **named** boundaries; none silently turns project code into trusted co
 - **Rust UTF-8 decoder** for PAX `path`/`linkpath`/`uname`/`gname` charset
   validation (PARSE-TAR-041/042).
 
-### 4.2 In-scope unproved work (`unproved`) and deferred non-release claims (`deferred`, with follow-ups)
+### 4.2 Composition evidence and deferred non-release claims (`deferred`, with follow-ups)
 
-- **F-1 — complete `parse_name` raw-grammar iff (in-scope, `unproved`, not a
-  non-release follow-up).** Issue #6 requires public filename composition with
-  input-to-result error routing, so this is a required in-scope obligation. The
-  12-route reverse-success refinements (model ⇒ exact result) and the
-  candidate/finalization/prefix kernels are proved, but the converse (raw bytes
-  ⇒ model), malformed-input completeness, and the outer raw scanner are not yet
-  proved. Required evidence: a release-gate acceptance proving the raw-grammar
-  iff and malformed completeness, mirroring
-  `docs/name-short-full-volume-reverse-success-acceptance.md` for the converse
-  direction. Milestone `names` (`gate = false`) is the covering gate (§5).
+- **F-1 — complete `parse_name` raw-grammar iff (`proved·local`).** The scanner
+  already had exact per-candidate contracts, and all twelve route helpers had
+  both success directions. The actual missing links were the public
+  preflight-only contract and an outcome relation that permitted `Malformed`
+  even when a raw-body model admitted a name. Dispatch now preserves reverse
+  success, and both public/controller contracts equate their result with total
+  `parse_name_grammar_model(input, config)`. Successful preflight also directly
+  composes the existing configuration/basename models, avoiding vacuous chained
+  quantifiers. The `names` milestone has `gate = true`, `proved = true`.
+  See [local proof and malformed-completeness acceptance](name-raw-grammar-iff-acceptance.md).
+  Hosted Linux acceptance is still pending; no wider parser claim follows.
 - **F-2 — complete `TarVolume::parse` controller refinement (`deferred`).** Every header/numeric/
   PAX/checksum/extent/footer helper contract is proved, but whole-loop call order
   and first-error precedence across the full header→entry→footer sequence are not
@@ -197,14 +201,13 @@ These are **named** boundaries; none silently turns project code into trusted co
 
 ## 5. Acceptance gates to be earned (real milestone names, unweakened)
 
-The following `docs/assurance.toml` milestones are the covering gates for the
-in-scope unproved rows and the deferred tar-controller row. Earning them
-(flipping `gate = true` with `proved = true`, `proof_required = true`) is
-later-stage work, **not** done by this plan:
+The following `docs/assurance.toml` milestones cover composition acceptance.
+F-1 is now locally proved with `gate = true`, `proved = true`, and
+`proof_required = true`; the other named composition work remains separate:
 
 | Milestone ID (assurance.toml) | Requirements | Current gate | Blocks |
 | --- | --- | --- | --- |
-| `names` | PARSE-NAME-001..007 | `gate = false`, `proved = false` | F-1 complete `parse_name` grammar iff (in-scope, required by #6) |
+| `names` | PARSE-NAME-001..007 | `gate = true`, `proved = true` | F-1 complete `parse_name` grammar iff, locally accepted; hosted Linux pending |
 | `tar-containers` | PARSE-TAR-001..005 | `gate = false`, `proved = false` | F-2 whole `TarVolume::parse` controller (deferred) |
 | `chain-planning` | PARSE-CHAIN-001, PARSE-CHAIN-002 | `gate = false`, `proved = false` | whole-module controller gate (iterator adapter stays `native`/`trusted`) |
 | `reader-chain-plan-selected-accessor` | PARSE-CHAIN-002 | `gate = false`, `proved = false` | selected-position accessor is proved; gate remains off pending reader composition |
@@ -214,15 +217,19 @@ Already-enabled `gate = true` name/tar/chain sub-milestones that this plan must
 candidate/preflight/final-classification/volume/base36/decimal, etc.),
 `reader-manifest-object-index`, `reader-volume-candidate-scan`,
 `reader-volume-scan-cursor`, `manifest-token`, `manifest-records`, `signatures`,
-`byte-path`. The deferred work adds new gates or flips the four above; it does
-not re-open these.
+`byte-path`. Further composition work adds or enables gates without weakening
+these accepted sub-milestones.
 
-## 6. Deliverable map (what this PR changes)
+## 6. Deliverable map
 
-- New `docs/parser-chain-assurance-plan.md` (this document).
+The original plan-only stage delivered:
+
+- `docs/parser-chain-assurance-plan.md` (this document).
 - Root `README.md`: workstream 5 status updated to point at this plan as the
   first criterion.
 - `docs/milestone-history.md`: a note (no checkbox flips) pointing at this plan.
 
-No Rust source, proofs, `docs/assurance.toml`, or `.duvet/snapshot.txt` are
-modified, and no compile is required for this stage.
+That original stage changed no Rust proofs or assurance gates. Subsequent F-1
+acceptance adds the total grammar composition proof, malformed-input regression
+matrix, and enabled `names` gate described in
+[name-raw-grammar-iff-acceptance.md](name-raw-grammar-iff-acceptance.md).
