@@ -2,6 +2,35 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 7 — restoration and frontend controller assurance (issue #8)
+
+Two of the five slices are now proved; the rest remain open.
+
+- **Slice 1 — selection/frozen request (complete).** `RestorePlan::build` now
+  delegates to a contracted `build_selection` in
+  `crates/core/src/verified/restore_build.rs`, refining a total
+  `restore_plan_selection_model`: exact root/descendant membership (composing the
+  proved `entry_selected`), single-pass overlap dedup and charge-per-root
+  (composing `scan_roots_for_path`), budget admission before allocation
+  (`restore_plan_metadata_admission`), and error precedence before filesystem
+  work. The `restore-selection` milestone is now `proved = true` and
+  `gate = true`. Full local `cargo xtask ci` passes (Verus 2,047/3,183/1,386,
+  zero errors; 482 core tests; Duvet trace for RESTORE-001/RESTORE-005).
+- **Slice 4 — publication/cancellation (already proved + wired).**
+  `advance_publication_attempt`, `decide_publication_cleanup`, and
+  `decide_outer_stage` are proved and wired into `restore_linux.rs`; syscall
+  truth is retained as a trusted boundary.
+- **Slices 2–3 — traversal/parent-FD provenance and work/fidelity/cleanup
+  composition remain open.** These live in Linux-gated `restore_linux.rs`
+  (`#[cfg(target_os = "linux")]`), so they compile and verify only on the hosted
+  Linux runner, not on a macOS development machine.
+- **Slice 5 — frontend operation controller remains open.** No `RESTORE-UI-*`
+  milestone exists yet; it requires a bounded state/transition model for the TUI
+  dispatch/acknowledgment/cancel-close-drain-join/result-retention path.
+
+Hosted Linux assurance, Duvet Pages publication, and independent implementation
+review remain pending for the completed slices.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
