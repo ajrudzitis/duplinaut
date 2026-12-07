@@ -938,6 +938,7 @@ proof_required = true
 # Exact helper and header refinement checkpoints; complete controller proof pending.
 implementations = [{ path = "crates/core/src/tar.rs", symbol = "parse" }]
 proofs = [
+  { id = "tar-header-admission-composition", requirement = "PARSE-TAR-024", path = "crates/core/src/verified/tar_header_admission.rs", symbol = "admit_tar_header", kind = "contract" },
   { id = "tar-header-wire", requirement = "PARSE-TAR-001", path = "crates/core/src/verified/tar_header_refinement.rs", symbol = "lemma_tar_header_refinement", kind = "lemma" },
   { id = "tar-checksum", requirement = "PARSE-TAR-001", path = "crates/core/src/verified/tar_helpers.rs", symbol = "checksums", kind = "contract" },
   { id = "tar-extent", requirement = "PARSE-TAR-002", path = "crates/core/src/verified/tar_helpers.rs", symbol = "extent", kind = "contract" },
@@ -946,7 +947,14 @@ proofs = [
   { id = "tar-pax-time", requirement = "PARSE-TAR-003", path = "crates/core/src/verified/tar_time.rs", symbol = "time", kind = "contract" },
   { id = "tar-footer", requirement = "PARSE-TAR-005", path = "crates/core/src/verified/tar_footer.rs", symbol = "footer_valid", kind = "contract" },
 ]
-tests = [{ package = "duplicity-core", name = "all_official_plain_gzip_archives_scan_and_classify" }, { package = "duplicity-core", name = "complete_entry_extents_padding_and_checksum" }, { package = "duplicity-core", name = "numeric_conversion_boundaries_and_interior_padding" }, { package = "duplicity-core", name = "footer_profiles_are_explicit" }, { package = "duplicity-core", name = "malformed_and_unsupported_pax_are_not_skipped" }]
+tests = [{ package = "duplicity-core", name = "all_official_plain_gzip_archives_scan_and_classify" }, { package = "duplicity-core", name = "complete_entry_extents_padding_and_checksum" }, { package = "duplicity-core", name = "numeric_conversion_boundaries_and_interior_padding" }, { package = "duplicity-core", name = "footer_profiles_are_explicit" }, { package = "duplicity-core", name = "malformed_and_unsupported_pax_are_not_skipped" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::checksum_field_numeric_precedes_checksum_mismatch" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::checksum_mismatch_precedes_header_profile" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::header_profile_precedes_mode_numeric" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::mode_numeric_precedes_unsigned_fields_numeric" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::unsigned_fields_numeric_precedes_mtime_numeric" },
+  { package = "duplicity-core", name = "verified::tar_header_admission::tests::header_admission_success_preserves_all_values_and_profiles" },
+]
 
 [[milestone]]
 id = "multipart-assembly"
