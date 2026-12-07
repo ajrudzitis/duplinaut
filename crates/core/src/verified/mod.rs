@@ -40,6 +40,8 @@ pub(crate) mod restore_cleanup;
 pub(crate) mod restore_file_size;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_finalize;
+#[cfg(target_os = "linux")]
+pub(crate) mod restore_journal;
 pub(crate) mod restore_plan_accounting;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_publication;

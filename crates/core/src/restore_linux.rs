@@ -20,6 +20,9 @@ use crate::{
         restore_finalize::{
             advance_finalization_cursor, start_finalization, FinalizationCursor, FinalizationEvent,
         },
+        restore_journal::{
+            journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
+        },
         restore_publication::{
             decide_publication_cleanup, PublicationCleanup, PublicationDecision,
         },
@@ -191,11 +194,11 @@ impl<H: Hooks> Forward<'_, H> {
         state: &mut Journal,
         f: impl FnOnce() -> Result<T, Errno>,
     ) -> Result<T, Cause> {
-        *state = Journal::PossiblyCreated;
+        *state = journal_phase_after_attempt(*state, false);
         self.tick()?;
         self.hooks.before(op)?;
         let value = f()?;
-        *state = Journal::Created;
+        *state = journal_phase_after_attempt(*state, true);
         self.hooks.after(op)?;
         Ok(value)
     }
@@ -219,12 +222,6 @@ impl<H: Hooks> Forward<'_, H> {
         self.hooks.after(op)?;
         Ok(result)
     }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Journal {
-    Unattempted,
-    PossiblyCreated,
-    Created,
 }
 struct Node<'a> {
     path: &'a crate::path::BackupPath,
@@ -779,7 +776,7 @@ fn cleanup<H: Hooks>(
     let journaled_nodes = p
         .nodes
         .iter()
-        .filter(|node| node.journal != Journal::Unattempted)
+        .filter(|node| journal_entry_attempted(node.journal))
         .count();
     let Some(mut left) = cleanup_schedule_bound(CleanupSchedule {
         created_entries: p.cleanup_created_entries,
@@ -817,7 +814,7 @@ fn cleanup<H: Hooks>(
         .nodes
         .iter()
         .rev()
-        .filter(|n| n.journal != Journal::Unattempted)
+        .filter(|n| journal_entry_attempted(n.journal))
     {
         if let Ok(fd) = fd(&p.dirs, node.parent) {
             let flags = if node.entry.entry_type() == EntryType::Directory {
