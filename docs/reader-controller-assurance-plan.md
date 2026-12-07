@@ -4,8 +4,8 @@
 > requirement-to-production-symbol table for the four reader invariants named in
 > [issue #7](https://github.com/ajrudzitis/duplinaut/issues/7). It does **not**
 > add proofs, modify production code, or run `cargo xtask ci`; those are later
-> stages. Every status below is the current, honest status of the referenced
-> slice, not a claim about work still to be done.
+> stages. Sections 1–5 retain the planning-baseline status; §6 records the
+> subsequent composition proof and its precise operation boundary.
 
 The normative requirements live in
 [`parsing-requirements.md`](parsing-requirements.md); the current orchestration
@@ -56,7 +56,7 @@ operation retained as trusted**; **Status** (`already-proved` / `native-tested` 
 
 **Status precision.** `already-proved` means the row's *scoped* scalar/helper
 contracts are independently accepted in `assurance.toml` — it does **not** mean the
-enclosing reader controller is proved. At this head every milestone that gates the
+enclosing reader controller is proved. At the planning baseline every milestone that gates the
 production composition is `proved = false` even where its listed contracts are
 accepted (see §5): `reader-orchestration`, `reader-volume-work-reservation`,
 `reader-set-completion-cursor`, `reader-publication-readiness`,
@@ -310,3 +310,47 @@ pinned `cargo xtask ci` with hosted assurance and Duvet Pages — with no requir
 project-owned row discharged solely by a helper proof or an unexamined call-order
 assertion. Residual source/SDK/crypto/iterator/allocator assumptions and the non-release
 follow-ups of §4 stay explicit.
+
+
+## 6. Composition proof at the native operation boundary
+
+The gap at baseline `aad5d7d` was **composition**, rather than missing scalar
+arithmetic. `reader.rs:717–1007` implemented `read_snapshot_inner` without an
+`ensures` contract: the selected-set loop (`:743`), reserved volume/object loops
+(`:837–876`), post-state commit (`:974–987`), and publication (`:989–1006`) were
+connected only by native control flow. The independent contracts were already
+present at `reader_completion.rs:95,130`, `reader_volume_scan.rs:627,671,1131`,
+and `reader_manifest_index.rs:63`. Task #1 had also discharged the former row
+2.3 gap in `reader_accounting.rs:24`; that row's inline-arithmetic description
+above is historical.
+
+The production reader now composes those kernels through
+`verified::reader_orchestration`. Each executable helper has an exact, total
+model, including every rejection branch. The refinement is deliberately on the
+extracted helpers, not an assertion that Verus checks the entire native I/O
+function body.
+
+| Invariant | Composition established | Operation boundary retained |
+| --- | --- | --- |
+| Identity/completeness | `selected_reader_set` binds the next completion position and plan length to the proved exact descriptor accessor. `begin_reader_set` reserves cumulative work before a scan; `scan_reader_object` reuses the charged identity/candidate step and permits only the current unadmitted volume. `reader_volume_candidate` requires the entire row. `reader_set_fold_is_exact` accepts precisely the indexed, contiguous sequence of successful set receipts, linking cumulative work across sets. | Original catalog keys/tokens, parsed descriptors/names/normalized volumes, and ordinary slice/iterator projections retain their existing provenance boundaries. Discovery/parser internals are not newly proved here. |
+| Resource admission | The reservation, cursor, and work counter are held together in `ReaderSet`. Initialization and scan/admission transitions preserve `reader_set_valid`; set completion requires all normalized volumes admitted, the cursor complete, and checks equal the reserved final count. `reader_set_commit_covers_exact_volume_domain` reuses the existing row-major bijection theorem. The normalization check still runs before `manifest.volumes()`. | Existing catalog, source, manifest, normalization, multipart, state, and evidence budget kernels retain their independent dimensions. No allocator-capacity, aggregate-heap, or primitive-internal accounting proof is added. |
+| Authenticated admission/failure atomicity | The native container/authentication and evidence operations produce one `Result`. `admit_reader_volume_result` consumes that actual result before advancing the volume. Assembly completion and state transition likewise produce an actual `Result`; `commit_reader_set_result` returns state and progress together only after success. Errors retain their original payload and take precedence over later cancellation observations. | Digest, crypto, tar, multipart, state, and evidence operation results are inputs at this composition boundary. Their internal semantics and the separate component milestones are unchanged; success is not a new proof of those internals. |
+| Cancellation/publication | Post-volume and post-state cancellation observations prevent progress. `publish_reader` consumes the provisional **state/evidence pair**, calls the existing final readiness gate, and returns that exact pair only after all planned sets complete and final cancellation is clear. `reader_orchestration_publication_is_exact` composes the full set fold with that gate. `reader_publication_covers_every_volume_scan` connects successful publication to every complete, admitted scan domain. The sole `ValidatedSnapshot` constructor follows this gate. | Cancellation is an observed Boolean at checkpoints; cancellation after the final observation and interruptible I/O/latency are outside the claim. Rust ownership/error propagation and the native operation adapters remain the language/adapter boundary. |
+
+No event transcript or additional vector is allocated at runtime: the ordered
+receipt fold and indexed acceptance predicate are specifications only. Native
+loops retain their standard-library iteration boundary, while the executable
+progress gates reject skips, repeats, reordering, incomplete rows/sets, and
+unadmitted work independently of the enumeration mechanism. The four new
+`composed_reader_*` tests exercise multi-set cumulative work and publication,
+ordering violations, missing/duplicate candidates, exact/short/overflow budgets,
+failed operation results, and post-admission cancellation. Existing late-failure,
+partial/PKCS#7, normalization, budget, and official-chain regressions remain
+required by the milestone.
+
+`reader-orchestration` is now `proved = true`, `gate = true` for this composition
+contract. This does not flip the broader `complete-reader`, discovery, source,
+evidence, multipart, state, or OpenPGP component milestones, or claim the global
+accounting explicitly excluded in §1. Full fresh verification, Duvet coverage,
+named-test validation, formatting, Clippy, and workspace tests are enforced by
+`cargo xtask ci`; hosted Linux/Pages evidence remains a separate execution record.

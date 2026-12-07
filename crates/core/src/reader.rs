@@ -1,7 +1,8 @@
 //! Native plain/gzip and bounded OpenPGP reconstruction. Discovery is
 //! metadata-only; successful reads retain explicit envelope/authentication
 //! observations but do not prove external signer validity or publish files.
-//! Whole-reader controller refinement is pending.
+//! Reader progress and publication compose the verified orchestration controller;
+//! backend, parsing, and native operation outcomes remain explicit boundaries.
 use crate::chain::{ChainError, ChainLimits, ChainPlan, DescriptorError, SetDescriptor};
 use crate::envelope::{decode_metadata, EnvelopeError, EnvelopeLimits};
 use crate::manifest::{Manifest, ManifestError, ManifestLimits};
@@ -31,15 +32,13 @@ use crate::verified::evidence_metadata::{
     source_metadata_charge as verified_source_metadata_charge,
 };
 use crate::verified::policy_metadata::reserve_policy_summary;
-use crate::verified::reader_completion::{
-    commit_set_completion, set_completion_complete, snapshot_publication_readiness,
-    start_set_completion,
-};
 use crate::verified::reader_manifest_index::{manifest_position, manifest_tables_well_formed};
-use crate::verified::reader_volume_scan::{
-    reserve_volume_scan, scan_required_volume_object, start_volume_scan_cursor,
-    volume_scan_cursor_complete, VolumeScan, VolumeScanError, VolumeScanState,
+use crate::verified::reader_orchestration::{
+    admit_reader_volume_result, begin_reader_set, commit_reader_set_result, publish_reader,
+    reader_set_scans_complete, reader_volume_candidate, scan_reader_object, selected_reader_set,
+    start_reader, ReaderAdmissionError,
 };
+use crate::verified::reader_volume_scan::VolumeScanError;
 pub use pgp::types::Password as OpenPgpPassword;
 use std::io::Read;
 
@@ -687,6 +686,9 @@ impl<'a> Catalog<'a> {
     //= docs/parsing-requirements.md#assure-test-001
     //= type=implementation
     //# Compatibility tests MUST restore supported snapshots produced by official duplicity and compare contents and supported metadata with both their source tree and official restoration.
+    //= docs/parsing-requirements.md#parse-path-001
+    //= type=implementation
+    //# The reader MUST preserve backup path components as bytes without lossy UTF-8 conversion.
     /// Reconstruct the explicit full-anchor/exact-date chain. Every normalized
     /// volume is read; raw interval hints never skip required integrity evidence.
     pub fn read_snapshot(
@@ -726,9 +728,8 @@ impl<'a> Catalog<'a> {
         }
         let plan = ChainPlan::new(&self.descriptors, full_anchor, target, self.limits.chain)
             .map_err(ReaderError::Chain)?;
-        let mut set_completion = start_set_completion(plan.indices().len());
+        let mut progress = start_reader(plan.indices().len());
         let mut state: Option<SnapshotState> = None;
-        let mut checks = 0usize;
         let (policy, policy_bytes) = policy_summary(context)?;
         let mut evidence = AuthenticationEvidence {
             policy,
@@ -741,9 +742,8 @@ impl<'a> Catalog<'a> {
                 || !context.credentials.permitted_signers.is_empty()
         });
         for set_position in 0..plan.indices().len() {
-            let (index, descriptor) = plan
-                .selected_set_at(set_position)
-                .ok_or(ReaderError::Limit)?;
+            let (index, descriptor) =
+                selected_reader_set(&plan, progress, set_position).ok_or(ReaderError::Limit)?;
             if cancel.is_cancelled() {
                 return Err(ReaderError::Source(SourceError::Cancelled));
             }
@@ -834,36 +834,26 @@ impl<'a> Catalog<'a> {
             )
             .ok_or(ReaderError::Limit)?;
             let volumes = manifest.volumes();
-            let reservation = reserve_volume_scan(
-                checks,
+            let mut set = begin_reader_set(
+                progress,
+                set_position,
                 volumes.len(),
                 self.objects.len(),
                 self.limits.max_object_checks,
             )
             .ok_or(ReaderError::Limit)?;
-            let mut cursor =
-                start_volume_scan_cursor(reservation, volumes.len(), self.objects.len())
-                    .ok_or(ReaderError::Limit)?;
             for (volume_index, record) in volumes.iter().enumerate() {
                 if cancel.is_cancelled() {
                     return Err(ReaderError::Source(SourceError::Cancelled));
                 }
-                let mut scan_state = VolumeScanState {
-                    cursor,
-                    scan: VolumeScan {
-                        checked_objects: checks,
-                        candidate_index: None,
-                    },
-                };
                 for (object_index, object) in self.objects.iter().enumerate() {
                     if cancel.is_cancelled() {
                         return Err(ReaderError::Source(SourceError::Cancelled));
                     }
-                    scan_state = scan_required_volume_object(
-                        scan_state,
+                    set = scan_reader_object(
+                        set,
                         volume_index,
                         object_index,
-                        reservation.final_checks,
                         object.name,
                         descriptor,
                         record.number,
@@ -873,10 +863,7 @@ impl<'a> Catalog<'a> {
                         VolumeScanError::Duplicate => ReaderError::DuplicateArtifact,
                     })?;
                 }
-                cursor = scan_state.cursor;
-                let scan = scan_state.scan;
-                checks = scan.checked_objects;
-                let object = match scan.candidate_index {
+                let object = match reader_volume_candidate(set, volume_index) {
                     Some(index) => self.objects.get(index).ok_or(ReaderError::Limit)?,
                     None => {
                         return Err(ReaderError::MissingVolume {
@@ -905,105 +892,114 @@ impl<'a> Catalog<'a> {
                     )
                 };
                 let stored = self.read_stored(&object.object, cancel, stored_limit)?;
-                if envelope == Envelope::OpenPgp {
-                    let context = context.ok_or(ReaderError::UnlockRequired)?;
-                    let mut limits = context.crypto_limits;
-                    limits.stored_bytes = stored_limit;
-                    limits.decoded_bytes = limits
-                        .decoded_bytes
-                        .min(self.limits.assembly.envelope.decoded_bytes)
-                        .min(self.limits.assembly.tar.max_bytes);
-                    if cancel.is_cancelled() {
-                        return Err(ReaderError::Source(SourceError::Cancelled));
-                    }
-                    let decoded = assembler
-                        .push_openpgp_volume(
+                let admission = (|| {
+                    if envelope == Envelope::OpenPgp {
+                        let context = context.ok_or(ReaderError::UnlockRequired)?;
+                        let mut limits = context.crypto_limits;
+                        limits.stored_bytes = stored_limit;
+                        limits.decoded_bytes = limits
+                            .decoded_bytes
+                            .min(self.limits.assembly.envelope.decoded_bytes)
+                            .min(self.limits.assembly.tar.max_bytes);
+                        if cancel.is_cancelled() {
+                            return Err(ReaderError::Source(SourceError::Cancelled));
+                        }
+                        let decoded = assembler
+                            .push_openpgp_volume(
+                                record.number,
+                                &stored,
+                                credentials(context),
+                                limits,
+                                cancel,
+                            )
+                            .map_err(|error| {
+                                if error == AssemblyError::Cancelled {
+                                    ReaderError::Source(SourceError::Cancelled)
+                                } else {
+                                    ReaderError::Assembly(error)
+                                }
+                            })?;
+                        if cancel.is_cancelled() {
+                            return Err(ReaderError::Source(SourceError::Cancelled));
+                        }
+                        record_evidence(
+                            &mut evidence,
+                            &mut evidence_bytes,
+                            &mut comparisons,
+                            &object.object,
+                            descriptor.start(),
+                            descriptor.end(),
+                            false,
                             record.number,
-                            &stored,
-                            credentials(context),
-                            limits,
-                            cancel,
-                        )
-                        .map_err(|error| {
-                            if error == AssemblyError::Cancelled {
-                                ReaderError::Source(SourceError::Cancelled)
-                            } else {
-                                ReaderError::Assembly(error)
-                            }
-                        })?;
-                    if cancel.is_cancelled() {
-                        return Err(ReaderError::Source(SourceError::Cancelled));
+                            envelope,
+                            &decoded,
+                            context.evidence_limits,
+                        )?;
+                    } else {
+                        if !matches!(envelope, Envelope::Plain | Envelope::Gzip) {
+                            return Err(ReaderError::Envelope(EnvelopeError::UnsupportedEnvelope));
+                        }
+                        assembler
+                            .push_stored_volume(record.number, &stored, envelope)
+                            .map_err(ReaderError::Assembly)?;
+                        record_plain(
+                            &mut evidence,
+                            &mut evidence_bytes,
+                            &object.object,
+                            descriptor.start(),
+                            descriptor.end(),
+                            false,
+                            record.number,
+                            envelope,
+                            context.map(|x| x.evidence_limits),
+                        )?;
                     }
-                    record_evidence(
-                        &mut evidence,
-                        &mut evidence_bytes,
-                        &mut comparisons,
-                        &object.object,
-                        descriptor.start(),
-                        descriptor.end(),
-                        false,
-                        record.number,
-                        envelope,
-                        &decoded,
-                        context.evidence_limits,
-                    )?;
-                } else {
-                    if !matches!(envelope, Envelope::Plain | Envelope::Gzip) {
-                        return Err(ReaderError::Envelope(EnvelopeError::UnsupportedEnvelope));
-                    }
-                    assembler
-                        .push_stored_volume(record.number, &stored, envelope)
-                        .map_err(ReaderError::Assembly)?;
-                    record_plain(
-                        &mut evidence,
-                        &mut evidence_bytes,
-                        &object.object,
-                        descriptor.start(),
-                        descriptor.end(),
-                        false,
-                        record.number,
-                        envelope,
-                        context.map(|x| x.evidence_limits),
-                    )?;
-                }
+                    Ok(())
+                })();
+                set =
+                    admit_reader_volume_result(set, volume_index, admission, cancel.is_cancelled())
+                        .map_err(reader_admission_error)?;
             }
-            if !volume_scan_cursor_complete(cursor) || checks != reservation.final_checks {
+            if !reader_set_scans_complete(set) {
                 return Err(ReaderError::Limit);
             }
-            let archive = assembler.finish().map_err(ReaderError::Assembly)?;
-            state = Some(
+            let transition = (|| {
+                let archive = assembler.finish().map_err(ReaderError::Assembly)?;
                 match state {
                     None => SnapshotState::from_full(&archive, self.limits.state),
                     Some(previous) => previous.apply_incremental(&archive, self.limits.state),
                 }
-                .map_err(ReaderError::State)?,
-            );
-            let cancelled = cancel.is_cancelled();
-            set_completion = commit_set_completion(set_completion, set_position, true, cancelled)
-                .ok_or(if cancelled {
-                ReaderError::Source(SourceError::Cancelled)
-            } else {
-                ReaderError::Limit
-            })?;
-        }
-        if !set_completion_complete(set_completion) {
-            return Err(ReaderError::Limit);
+                .map_err(ReaderError::State)
+            })();
+            let (next_progress, next_state) =
+                commit_reader_set_result(set, transition, cancel.is_cancelled())
+                    .map_err(reader_admission_error)?;
+            progress = next_progress;
+            state = Some(next_state);
         }
         let final_cancelled = cancel.is_cancelled();
-        let _publication_ready =
-            snapshot_publication_readiness(set_completion, state.is_some(), final_cancelled)
-                .ok_or({
-                    if final_cancelled {
-                        ReaderError::Source(SourceError::Cancelled)
-                    } else {
-                        ReaderError::Chain(ChainError::Missing)
-                    }
-                })?;
+        let (state, evidence) = publish_reader(
+            progress,
+            state.map(|state| (state, evidence)),
+            final_cancelled,
+        )
+        .ok_or(if final_cancelled {
+            ReaderError::Source(SourceError::Cancelled)
+        } else {
+            ReaderError::Chain(ChainError::Missing)
+        })?;
         Ok(ValidatedSnapshot {
             target,
-            state: state.ok_or(ReaderError::Chain(ChainError::Missing))?,
+            state,
             evidence,
         })
+    }
+}
+fn reader_admission_error(error: ReaderAdmissionError<ReaderError>) -> ReaderError {
+    match error {
+        ReaderAdmissionError::Operation(error) => error,
+        ReaderAdmissionError::Limit => ReaderError::Limit,
+        ReaderAdmissionError::Cancelled => ReaderError::Source(SourceError::Cancelled),
     }
 }
 /// Fully reconstructed under this reader's supported plain/gzip checks. This is
