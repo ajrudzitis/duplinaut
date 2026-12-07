@@ -2,6 +2,36 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 6 — reader orchestration and resource-accounting assurance (issue #7)
+
+The four source-to-snapshot invariants are now covered by a proved orchestration
+composition at source SHA `4d6c285`, replacing the prior "connected only by
+native control flow" state of `read_snapshot_inner`:
+
+- **Identity/completeness** — exact ordered-set folding and reserved volume-scan
+  composition (`crates/core/src/verified/reader_orchestration.rs`:
+  `selected_reader_set`, `begin_reader_set`, `scan_reader_object`,
+  `reader_set_fold_is_exact`), composing the accepted manifest-position,
+  volume-scan, and set-completion cursors.
+- **Resource admission** — the normalization-view admission (issue #7 row 2.3)
+  and the admission-before-commit ordering are proved; per-dimension budgets do
+  not sum to a global heap bound (still a documented exclusion).
+- **Authenticated admission / failure atomicity** — atomic operation-result
+  commits (`commit_reader_set_result`) and the reserved scan/admission
+  composition tie admission to state commitment; crypto/digest/tar/multipart
+  internals remain pinned trusted primitives.
+- **Cancellation / publication** — the final readiness gate is composed
+  (`reader_publication_covers_every_volume_scan`,
+  `reader_orchestration_publication_is_exact`); no cancellation-latency or
+  interruptible-syscall claim is made.
+
+The `reader-orchestration` milestone is now `proved = true` and `gate = true`.
+Full local `cargo xtask ci` passes (Verus 2,047/3,183/1,392, zero errors; 470 core
+tests; Duvet trace; formatting; strict Clippy; named-test validation). Hosted
+Linux assurance, Duvet Pages publication, and independent implementation review
+remain pending. Iterator semantics, backend identity comparison, and aggregate
+heap accounting stay explicit trusted boundaries.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
