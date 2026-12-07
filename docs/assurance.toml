@@ -1086,6 +1086,48 @@ tests = [
 ]
 
 [[milestone]]
+id = "restore-ui-controller"
+gate = true
+requirements = ["RESTORE-UI-006", "RESTORE-UI-007"]
+specified = true
+implemented = true
+proved = true
+tested = true
+reviewed = true
+proof_required = true
+# Slice 5 first increment: worker-dispatch bookkeeping only. The total contracts
+# prove strict successful-ID growth, single-active admission and matching-only
+# reply retirement; Worker::send/poll call these transitions. Capacity-one mpsc
+# queues, delivery, spawn and JoinHandle remain trusted std boundaries.
+# Still open: frozen snapshot/roots/destination/summary retention (UI-006),
+# cancellation-token/running/cancellation-requested controller refinement
+# (UI-007), acknowledgment disarming and exact restore+Enter execution (UI-004),
+# backend/profile rejection (UI-005), typed outcomes (UI-008), definite-only
+# retry admission (UI-009), cancel-close-drain-join/result retention (UI-012),
+# escaped identities (UI-010), metadata bounds/ownership (UI-011), read-only
+# source/secret protection (UI-013), and full frontend acceptance evidence
+# (UI-014). Terminal/key/channel delivery stays trusted.
+implementations = [
+  { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin" },
+  { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply" },
+  { path = "crates/tui/src/worker.rs", symbol = "send" },
+  { path = "crates/tui/src/worker.rs", symbol = "poll" }
+]
+proofs = [
+  { id = "frontend-dispatch-begin", requirement = "RESTORE-UI-006", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin", kind = "contract" },
+  { id = "frontend-dispatch-reply", requirement = "RESTORE-UI-007", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply", kind = "contract" }
+]
+tests = [
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_idle_sets_active_and_last" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_active_fails" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_with_stale_id_fails" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::matching_reply_clears_active_and_preserves_last" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::stale_reply_leaves_active_and_last_unchanged" },
+  { package = "duplicity-core", name = "verified::frontend_dispatch::tests::sequential_begin_reply_round_trip" },
+  { package = "duplicity-tui", name = "worker::tests::stale_ids_do_not_clear_current_operation_and_panics_are_unavailable" }
+]
+
+[[milestone]]
 id = "restore-selection"
 gate = true
 requirements = ["RESTORE-001", "RESTORE-005"]

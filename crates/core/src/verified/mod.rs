@@ -17,6 +17,7 @@ pub(crate) mod catalog_accounting;
 pub(crate) mod checked_read;
 pub(crate) mod evidence_accounting;
 pub(crate) mod evidence_metadata;
+pub mod frontend_dispatch;
 pub(crate) mod local_read;
 pub(crate) mod multipart_empty_volume;
 pub(crate) mod multipart_finish;
