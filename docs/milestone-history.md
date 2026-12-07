@@ -2,6 +2,34 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 5 — parser and chain-planning proof gaps (issue #6)
+
+The three composition surfaces are resolved and the bounded proof work is complete
+at source SHA `715003c6a1ac29b44c8b032f72eb9145fef06db2`:
+
+- **Public filename composition (F-1) — complete.** `parse_name` refines a total
+  raw-grammar model (`ensures result == parse_name_grammar_model(input@, config)`)
+  composing the proved prefix/stem scanner (`name_candidate_remainders`), all
+  twelve body iff refinements (strengthened with the reverse-success
+  `forall ... ==> outcome == Ok(name)` that the prior contract omitted), and the
+  candidate/finalization controller. The `names` milestone is now `proved = true`
+  and `gate = true`, enforcing Duvet implementation/test coverage for
+  PARSE-NAME-001..007. See [acceptance](docs/name-raw-grammar-iff-acceptance.md).
+- **Tar header admission composition — complete.** `admit_tar_header`
+  (`crates/core/src/verified/tar_header_admission.rs`) composes checksum-field
+  decode → checksum → profile → mode → unsigned-fields → mtime with the exact
+  documented error precedence, and is wired into `TarVolume::parse`.
+- **Chain/descriptor bridge — reused.** `ChainPlan::selected_set_at` and the
+  17-obligation `chain-controller` remain the accepted proofs; the opaque
+  `sets()`/`manifests()` iterator adapters stay an explicit trusted boundary.
+
+Full local `cargo xtask ci` passes (Verus 2,047/3,183/1,375, zero errors; 468 core
+tests; Duvet trace; formatting; strict Clippy; named-test validation). Hosted
+Linux assurance, Duvet Pages publication, and independent implementation review
+remain pending. The whole `TarVolume::parse` entry-loop controller refinement
+(F-2) stays an explicitly deferred non-release follow-up, as permitted by the
+issue.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
@@ -291,3 +319,7 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] **Create GitHub Actions for builds and formal methods:** install pinned tools, check generated parsers, run Verus, enforce Duvet coverage/snapshot gates, and run native/official-fixture tests on pull requests and pushes; retain reports and verification evidence as artifacts. The hosted assurance gate and first GitHub Pages publication both passed. See [workflow validation](docs/github-actions.md).
 - [x] Publish the Duvet HTML report from successful `main` runs through GitHub Pages, with its live URL in the deployment summary.
 - [x] Publish the exact supported capabilities, verification claims, and trusted boundaries in [the capability guide](docs/capabilities.md); remaining project-wide assurance gaps are stated explicitly.
+
+## Parser and chain-planning assurance plan (workstream 5, issue #6 — plan stage)
+
+The [parser and chain-planning assurance plan](parser-chain-assurance-plan.md) is the first criterion for [issue #6](https://github.com/ajrudzitis/duplinaut/issues/6). It records a finite requirement-to-symbol obligation table for the three composition surfaces (filename `parse_name`, tar header `TarVolume::parse`, chain/descriptor `ChainPlan` bridge), reusing the existing name/tar/chain proof milestones and native regressions listed above, and names the external assumptions (Vest/Rust frontend, standard slice/map iterator internals, allocation) and deferred follow-ups (F-1 complete `parse_name` grammar iff, F-2 whole tar-controller refinement). No checkbox above is flipped by this note; the deferred rows map to the still-open `names`, `tar-containers`, `chain-planning`, and `reader-chain-plan-selected-accessor` milestones in `docs/assurance.toml`.

@@ -89,12 +89,6 @@ pub struct TarVolume<'a> {
 fn text(bytes: &[u8]) -> &[u8] {
     crate::verified::tar_pax::nul_terminated_prefix(bytes)
 }
-fn number(bytes: &[u8]) -> Result<i128, TarError> {
-    crate::verified::tar_number::number(bytes).ok_or(TarError::Numeric)
-}
-fn unsigned(bytes: &[u8]) -> Result<u64, TarError> {
-    crate::verified::tar_number::unsigned(bytes).ok_or(TarError::Numeric)
-}
 fn decimal(bytes: &[u8]) -> Result<u64, TarError> {
     crate::verified::tar_helpers::decimal(bytes).ok_or(TarError::Numeric)
 }
@@ -185,45 +179,39 @@ impl<'a> TarVolume<'a> {
             if consumed != 512 {
                 return Err(TarError::Truncated);
             }
-            //= docs/parsing-requirements.md#parse-tar-028
-            //# Before comparing a tar header checksum or interpreting magic/version and other numeric header fields, the parser MUST decode the checksum field using the numeric profile in PARSE-TAR-026 as a nonnegative `u64`. If the checksum field is malformed, negative, or outside that range, the parser MUST return Numeric. A successfully decoded checksum that does not match the header MUST continue to return Checksum as specified by PARSE-TAR-024.
-            let expected = crate::verified::tar_entry::decode_header_checksum_field(h.checksum)
-                .ok_or(TarError::Numeric)?;
-            //= docs/parsing-requirements.md#parse-tar-024
-            //# After decoding the checksum field, the parser MUST reject a header whose checksum does not match before interpreting magic/version or any other numeric header field; that mismatch MUST produce Checksum.
-            if !crate::verified::tar_entry::admit_header_checksum(
-                crate::verified::tar_helpers::checksum_matches(block, expected),
-            ) {
-                return Err(TarError::Checksum);
-            }
-            //= docs/parsing-requirements.md#parse-tar-025
-            //# After checksum admission, the parser MUST accept a header only when its eight magic/version bytes are exactly POSIX ustar (`ustar\0` followed by `00`), old GNU (`ustar ` followed by ` \0`), or eight zero bytes for V7. Any other magic/version byte sequence MUST produce UnsupportedHeader. Only POSIX ustar headers may interpret bytes 345 through 499 as a path prefix; old GNU and V7 headers MUST NOT use those bytes as a prefix.
-            let profile = crate::verified::tar_entry::admit_tar_header_profile(h.magic_version)
-                .ok_or(TarError::UnsupportedHeader)?;
-            let posix = profile == crate::verified::tar_entry::TarHeaderProfile::PosixUstar;
-            //= docs/parsing-requirements.md#parse-tar-011
-            //# Tar header mode MUST fit in `u32`, and header mtime MUST fit in `i64`; out-of-range values MUST be rejected as Numeric.
-            let mode = crate::verified::tar_number::narrow_mode(unsigned(h.mode)?)
-                .ok_or(TarError::Numeric)?;
-            //= docs/parsing-requirements.md#parse-tar-027
-            //# After checksum and header-profile admission, the parser MUST admit raw tar `size`, `uid`, `gid`, `device_major`, and `device_minor` fields as nonnegative `u64` values. A negative decoded value or a value greater than `u64::MAX` MUST produce Numeric before payload-extent selection or output-metadata retention. This raw-field admission MUST still occur when an effective PAX `size` supplies a real entry's payload extent; GNU/PAX extension payload extents continue to use their raw header size as specified by PARSE-TAR-007.
-            let raw_fields = crate::verified::tar_entry::admit_unsigned_header_fields(
+            let crate::verified::tar_header_admission::AdmittedTarHeader {
+                expected: _,
+                profile,
+                mode,
+                raw_fields,
+                mtime_seconds: header_mtime_seconds,
+            } = crate::verified::tar_header_admission::admit_tar_header(
+                h.checksum,
+                h.magic_version,
+                h.mode,
+                h.mtime,
                 h.size,
                 h.uid,
                 h.gid,
                 h.device_major,
                 h.device_minor,
+                block,
             )
-            .ok_or(TarError::Numeric)?;
+            .map_err(|error| match error {
+                crate::verified::tar_header_admission::TarHeaderAdmissionError::Numeric => {
+                    TarError::Numeric
+                }
+                crate::verified::tar_header_admission::TarHeaderAdmissionError::Checksum => {
+                    TarError::Checksum
+                }
+                crate::verified::tar_header_admission::TarHeaderAdmissionError::UnsupportedHeader => {
+                    TarError::UnsupportedHeader
+                }
+            })?;
+            let posix = profile == crate::verified::tar_entry::TarHeaderProfile::PosixUstar;
             let header_uid = raw_fields.uid;
             let header_gid = raw_fields.gid;
             let raw_size = raw_fields.raw_size;
-            //= docs/parsing-requirements.md#parse-tar-011
-            //# Tar header mode MUST fit in `u32`, and header mtime MUST fit in `i64`; out-of-range values MUST be rejected as Numeric.
-            //= docs/parsing-requirements.md#parse-tar-046
-            //# After checksum and header-profile admission, the parser MUST decode and admit the raw tar header `mtime` as a signed `i64` even when an effective PAX `mtime` supplies the real entry's output timestamp. A malformed raw numeric field or a decoded value outside the `i64` range MUST produce Numeric; a valid PAX override MUST NOT mask that raw-header error. This requirement does not change which timestamp is selected for output under PARSE-TAR-029.
-            let header_mtime_seconds = crate::verified::tar_number::narrow_mtime(number(h.mtime)?)
-                .ok_or(TarError::Numeric)?;
             let device_major = raw_fields.device_major;
             let device_minor = raw_fields.device_minor;
             let extension = matches!(h.entry_type, b'L' | b'K' | b'x' | b'g');

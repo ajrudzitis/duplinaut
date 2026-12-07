@@ -275,6 +275,57 @@ fn public_parse_name_matches_all_configured_prefix_rows() {
 }
 
 #[test]
+//= docs/parsing-requirements.md#parse-name-001
+//= type=test
+//# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
+//= docs/parsing-requirements.md#parse-name-002
+//= type=test
+//# Configured global and kind-specific filename prefixes MUST be matched literally in that order before the object stem. Volume kinds MUST select the archive prefix, manifest kinds MUST select the manifest prefix, and signature kinds MUST select the signature prefix.
+fn public_parse_name_raw_grammar_rejects_truncations_and_invalid_body_bytes() {
+    let config = configured_prefix_config();
+    for case in CONFIGURED_PREFIX_CASES {
+        assert_eq!(parse_name(case.input, config), Ok(Some(case.expected)));
+        // These plain names have no optional suffix: every proper truncation
+        // after the complete stem is recognized but cannot be a complete name.
+        let stem_end = case.input.iter().position(|byte| *byte == b'.').unwrap() + 1;
+        for end in 0..case.input.len() {
+            let expected = if end < stem_end {
+                Ok(None)
+            } else {
+                Err(NameError::Malformed)
+            };
+            assert_eq!(
+                parse_name(&case.input[..end], config),
+                expected,
+                "truncated {:?} at {end}",
+                case.input
+            );
+        }
+        // 0xff is a valid basename byte, so these reach the body grammar;
+        // preflight NUL/slash rejection cannot make this matrix pass.
+        for index in stem_end..case.input.len() {
+            let mut invalid = case.input.to_vec();
+            invalid[index] = 0xff;
+            assert_eq!(
+                parse_name(&invalid, config),
+                Err(NameError::Malformed),
+                "invalid body byte in {:?} at {index}",
+                case.input
+            );
+        }
+        for extra in [b".".as_slice(), b".extra"] {
+            let mut invalid = case.input.to_vec();
+            invalid.extend_from_slice(extra);
+            assert_eq!(
+                parse_name(&invalid, config),
+                Err(NameError::Malformed),
+                "extra field in {invalid:?}"
+            );
+        }
+    }
+}
+
+#[test]
 //= docs/parsing-requirements.md#parse-name-002
 //= type=test
 //# Configured global and kind-specific filename prefixes MUST be matched literally in that order before the object stem. Volume kinds MUST select the archive prefix, manifest kinds MUST select the manifest prefix, and signature kinds MUST select the signature prefix.

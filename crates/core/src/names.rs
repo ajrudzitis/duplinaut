@@ -1,7 +1,7 @@
 //! Bounded, timezone-independent duplicity basename parsing.
 //!
-//! The complete native filename parser remains unrefined against the reviewed grammar,
-//! though individual kernels have contracts. Configuration-dependent literal prefixes
+//! The public parser refines a total raw-grammar model, composed from the proved
+//! scanner, twelve body routes, and candidate controller. Literal prefixes
 //! and Gregorian calendar arithmetic are explicit scalar kernels. No regular
 //! expressions, locale, or host timezone are used.
 //! Delimiter fields use a bounded scalar scanner and return borrowed source slices.
@@ -5594,7 +5594,7 @@ fn short_incremental_volume_body_fields(
 //= type=implementation
 //# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
 verus! {
-closed spec fn body_success_result_model(
+pub closed spec fn body_success_result_model(
     input: Seq<u8>,
     kind: ObjectKind,
     short: bool,
@@ -5661,10 +5661,12 @@ closed spec fn body_outcome_result_model(
     separator: u8,
     outcome: Result<ObjectName, NameError>,
 ) -> bool {
-    match outcome {
+    (match outcome {
         Ok(name) => body_success_result_model(input, kind, short, separator, name),
         Err(error) => body_error_result_model(separator, error),
-    }
+    }) && forall|name: ObjectName|
+        body_success_result_model(input, kind, short, separator, name)
+            ==> outcome == Ok(name)
 }
 
 pub closed spec fn parse_name_body_outcomes_model(
@@ -11055,25 +11057,31 @@ proof fn long_incremental_signatures_raw_body_concrete_witness()
 //= docs/parsing-requirements.md#parse-name-010
 //= type=implementation
 //# The body parser MUST return `Malformed` for body parse failures. It MAY return `Configuration` only when the configured time separator is invalid, and MUST NOT return `Limit` or `Ambiguous`.
+//= docs/parsing-requirements.md#parse-name-001
+//= type=implementation
+//# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
 fn body(
     input: &[u8],
     kind: ObjectKind,
     short: bool,
     separator: u8,
 ) -> (result: Result<ObjectName, NameError>)
-    ensures match result {
-        Ok(name) => body_success_result_model(input@, kind, short, separator, name),
-        Err(error) => body_error_result_model(separator, error),
-    },
+    ensures body_outcome_result_model(input@, kind, short, separator, result),
 {
     proof {
         reveal(body_success_result_model);
+        reveal(body_outcome_result_model);
     }
     let selected_route = crate::name_dispatch::select_body_route(kind, short);
     match selected_route {
         crate::name_dispatch::BodyRoute::ShortIncrementalSignatures => {
             let result = short_incremental_signatures_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::IncrementalSignatures);
@@ -11088,6 +11096,11 @@ fn body(
         crate::name_dispatch::BodyRoute::ShortIncrementalManifest => {
             let result = short_incremental_manifest_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::IncrementalManifest);
@@ -11102,6 +11115,11 @@ fn body(
         crate::name_dispatch::BodyRoute::ShortFullManifest => {
             let result = short_full_manifest_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::FullManifest);
@@ -11116,6 +11134,11 @@ fn body(
         crate::name_dispatch::BodyRoute::LongFullManifest => {
             let result = long_full_manifest_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::FullManifest);
@@ -11130,6 +11153,11 @@ fn body(
         crate::name_dispatch::BodyRoute::LongFullSignatures => {
             let result = long_full_signatures_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::FullSignatures);
@@ -11142,14 +11170,35 @@ fn body(
             result
         }
         crate::name_dispatch::BodyRoute::LongIncrementalManifest => {
-            long_incremental_manifest_body(input, separator)
+            let result = long_incremental_manifest_body(input, separator);
+            proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
+            }
+            result
         }
         crate::name_dispatch::BodyRoute::LongIncrementalSignatures => {
-            long_incremental_signatures_body(input, separator)
+            let result = long_incremental_signatures_body(input, separator);
+            proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
+            }
+            result
         }
         crate::name_dispatch::BodyRoute::ShortFullSignatures => {
             let result = short_full_signatures_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::FullSignatures);
@@ -11164,6 +11213,11 @@ fn body(
         crate::name_dispatch::BodyRoute::ShortIncrementalVolume => {
             let result = short_incremental_volume_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::IncrementalVolume);
@@ -11176,11 +11230,24 @@ fn body(
             result
         }
         crate::name_dispatch::BodyRoute::ShortFullVolume => {
-            short_full_volume_body(input, separator)
+            let result = short_full_volume_body(input, separator);
+            proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
+            }
+            result
         }
         crate::name_dispatch::BodyRoute::LongFullVolume => {
             let result = long_full_volume_body(input, separator);
             proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
                 if let Ok(name) = result {
                     reveal(body_success_result_model);
                     assert(kind == ObjectKind::FullVolume);
@@ -11193,7 +11260,15 @@ fn body(
             result
         }
         crate::name_dispatch::BodyRoute::LongIncrementalVolume => {
-            long_incremental_volume_body(input, separator)
+            let result = long_incremental_volume_body(input, separator);
+            proof {
+                assert forall|name: ObjectName|
+                    body_success_result_model(input@, kind, short, separator, name)
+                        implies result == Ok(name) by {
+                    reveal(body_success_result_model);
+                }
+            }
+            result
         }
         crate::name_dispatch::BodyRoute::Unmatched => {
             let mut fields = Some(input);
@@ -11663,7 +11738,7 @@ fn name_candidate_remainders<'a>(
 
 verus! {
 /// Input-byte predicate for the basename boundary.
-closed spec fn name_basename_bytes_valid_model(input: Seq<u8>) -> bool {
+pub closed spec fn name_basename_bytes_valid_model(input: Seq<u8>) -> bool {
     forall|index: int| 0 <= index < input.len()
         ==> input[index] != 0 && input[index] != b'/'
 }
@@ -11748,7 +11823,7 @@ fn configured_name_prefix_valid(prefix: &[u8]) -> (result: bool)
     true
 }
 
-closed spec fn name_configuration_valid_model(
+pub closed spec fn name_configuration_valid_model(
     separator: u8,
     global_prefix: Seq<u8>,
     archive_prefix: Seq<u8>,
@@ -11762,6 +11837,8 @@ closed spec fn name_configuration_valid_model(
         && configured_name_prefix_valid_model(signature_prefix)
 }
 
+/// Exact successful-preflight predicate. Keep the byte predicates in their own
+/// models so a quantifier over an empty prefix cannot swallow later conjuncts.
 pub closed spec fn name_preflight_contract_model(
     input: Seq<u8>,
     separator: u8,
@@ -11771,22 +11848,13 @@ pub closed spec fn name_preflight_contract_model(
     signature_prefix: Seq<u8>,
     max_name_bytes: usize,
 ) -> bool {
-    time_separator_valid_model(separator)
-        && forall|index: int| 0 <= index < global_prefix.len()
-            ==> global_prefix[index] != 0 && global_prefix[index] != b'/'
-        && forall|index: int| 0 <= index < archive_prefix.len()
-            ==> archive_prefix[index] != 0 && archive_prefix[index] != b'/'
-        && forall|index: int| 0 <= index < manifest_prefix.len()
-            ==> manifest_prefix[index] != 0 && manifest_prefix[index] != b'/'
-        && forall|index: int| 0 <= index < signature_prefix.len()
-            ==> signature_prefix[index] != 0 && signature_prefix[index] != b'/'
-        && input.len() <= max_name_bytes
-        && forall|index: int| 0 <= index < input.len()
-            ==> input[index] != 0 && input[index] != b'/'
+    name_configuration_valid_model(
+        separator, global_prefix, archive_prefix, manifest_prefix, signature_prefix,
+    ) && input.len() <= max_name_bytes && name_basename_bytes_valid_model(input)
 }
 
-/// Public `parse_name` preserves only the preflight error result here.
-/// Successful preflight leaves the downstream parser result unconstrained.
+/// Preflight-only compatibility predicate. The public parser additionally
+/// guarantees exact equality to `parse_name_grammar_model` after preflight.
 pub closed spec fn parse_name_preflight_result_model(
     input: Seq<u8>,
     separator: u8,
@@ -11930,6 +11998,84 @@ fn validate_name_preflight(
 }
 }
 
+verus! {
+/// The body grammar has a value exactly when a route's existing raw model
+/// admits an ObjectName. Dispatch proves every admitted value equals its result,
+/// so the choice is unique; rejected bodies contribute no successful candidate.
+pub open spec fn name_body_grammar_model(
+    input: Seq<u8>, kind: ObjectKind, short: bool, separator: u8,
+) -> Option<ObjectName> {
+    if exists|name: ObjectName| body_success_result_model(input, kind, short, separator, name) {
+        Some(choose|name: ObjectName| body_success_result_model(input, kind, short, separator, name))
+    } else {
+        None
+    }
+}
+
+pub closed spec fn name_grammar_candidates_model(
+    input: Seq<u8>, config: NameConfig<'_>,
+) -> Seq<Option<ObjectName>> {
+    Seq::new(12, |index: int| {
+        let (kind, short) = name_candidate_table_model()[index];
+        match name_candidate_remainder_model(
+            input, config.global_prefix@, config.archive_prefix@,
+            config.manifest_prefix@, config.signature_prefix@, kind, short,
+        ) {
+            Some(rest) => name_body_grammar_model(rest, kind, short, config.time_separator),
+            None => None,
+        }
+    })
+}
+
+/// Total adopted filename grammar, including configuration/limit/byte error
+/// precedence, unrelated names, recognized malformed names, and ambiguity.
+/// No execution result or unconstrained outcome witness is an input to this model.
+pub open spec fn parse_name_grammar_model(
+    input: Seq<u8>, config: NameConfig<'_>,
+) -> Result<Option<ObjectName>, NameError> {
+    if !name_configuration_valid_model(
+        config.time_separator, config.global_prefix@, config.archive_prefix@,
+        config.manifest_prefix@, config.signature_prefix@,
+    ) {
+        Err(NameError::Configuration)
+    } else if input.len() > config.max_name_bytes {
+        Err(NameError::Limit)
+    } else if !name_basename_bytes_valid_model(input) {
+        Err(NameError::Malformed)
+    } else {
+        name_candidate_controller_result_model(
+            name_candidate_table_has_stem_model(
+                input, config.global_prefix@, config.archive_prefix@,
+                config.manifest_prefix@, config.signature_prefix@,
+            ),
+            name_grammar_candidates_model(input, config),
+        )
+    }
+}
+
+//= docs/parsing-requirements.md#parse-name-001
+//= type=implementation
+//# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
+proof fn lemma_name_body_grammar_candidate(
+    input: Seq<u8>, kind: ObjectKind, short: bool, separator: u8,
+    outcome: Result<ObjectName, NameError>,
+)
+    requires body_outcome_result_model(input, kind, short, separator, outcome),
+    ensures successful_name_body_candidate_model(Some(outcome))
+        == name_body_grammar_model(input, kind, short, separator),
+{
+    reveal(body_outcome_result_model);
+    reveal(successful_name_body_candidate_model);
+    if exists|name: ObjectName| body_success_result_model(input, kind, short, separator, name) {
+        let name = choose|name: ObjectName|
+            body_success_result_model(input, kind, short, separator, name);
+        assert(outcome == Ok(name));
+    } else if let Ok(name) = outcome {
+        assert(body_success_result_model(input, kind, short, separator, name));
+    }
+}
+}
+
 //= docs/parsing-requirements.md#parse-name-008
 //= type=implementation
 //# For a valid parser configuration, the reader MUST return the name-size limit error when a basename exceeds its configured byte limit, before checking basename contents. At or below that limit, the reader MUST reject a basename containing NUL or `/` with the malformed-name error.
@@ -11940,8 +12086,12 @@ verus! {
 /// Parse a basename, not an S3 key. Unrelated names return `Ok(None)`.
 /// Conflicting prefix configurations producing distinct successful classifications
 /// return `Ambiguous`; malformed recognized stems are errors rather than ignored.
+//= docs/parsing-requirements.md#parse-name-001
+//= type=implementation
+//# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
 pub fn parse_name(input: &[u8], config: NameConfig<'_>) -> (result: Result<Option<ObjectName>, NameError>)
-    ensures parse_name_preflight_result_model(
+    ensures result == parse_name_grammar_model(input@, config),
+        parse_name_preflight_result_model(
         input@,
         config.time_separator,
         config.global_prefix@,
@@ -11985,7 +12135,8 @@ fn parse_name_after_preflight(
         config.signature_prefix@,
         config.max_name_bytes,
     ),
-    ensures exists|outcomes: Seq<Option<Result<ObjectName, NameError>>>,
+    ensures result == parse_name_grammar_model(input@, config),
+        exists|outcomes: Seq<Option<Result<ObjectName, NameError>>>,
             candidates: Seq<Option<ObjectName>>|
             #![trigger parse_name_body_outcomes_model(
                 input@,
@@ -12032,6 +12183,23 @@ fn parse_name_after_preflight(
     //# The reader MUST classify supported names into the six object kinds in the object-name grammar with their backup dates, volume number where applicable, envelope, and partial status.
     let result = finalize_name_candidate_controller(recognized, successful_candidates, result);
     proof {
+        reveal(name_grammar_candidates_model);
+        reveal(name_preflight_contract_model);
+        reveal(name_configuration_valid_model);
+        reveal(configured_name_prefix_valid_model);
+        reveal(name_basename_bytes_valid_model);
+        assert forall|index: int| #![trigger successful_candidates@[index]]
+            0 <= index < 12 implies successful_candidates@[index] == name_grammar_candidates_model(input@, config)[index] by {
+            let (kind, short) = name_candidate_table_model()[index];
+            if let Some(rest) = candidate_remainders@[index] {
+                lemma_name_body_grammar_candidate(
+                    rest@, kind, short, config.time_separator, body_outcomes@[index].unwrap(),
+                );
+            } else {
+                reveal(successful_name_body_candidate_model);
+            }
+        }
+        assert(successful_candidates@ =~= name_grammar_candidates_model(input@, config));
         reveal(parse_name_body_outcomes_model);
         reveal(name_success_candidates_match_model);
         assert(parse_name_body_outcomes_model(
@@ -12233,7 +12401,6 @@ fn collect_name_body_outcomes(
         };
         outcomes[index] = outcome;
         proof {
-            reveal(body_success_result_model);
             assert(candidates@[index as int] == (kind, short));
         }
         index += 1;
