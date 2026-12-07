@@ -1099,7 +1099,8 @@ proof_required = true
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
 proofs = [
   { id = "restore-plan-metadata-admission", requirement = "RESTORE-001", path = "crates/core/src/verified/restore_plan_accounting.rs", symbol = "restore_plan_metadata_admission", kind = "contract" },
-  { id = "restore-selection-membership", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "entry_selected", kind = "contract" }
+  { id = "restore-selection-membership", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "entry_selected", kind = "contract" },
+  { id = "restore-selection-scan-roots", requirement = "RESTORE-005", path = "crates/core/src/verified/restore_selection.rs", symbol = "scan_roots_for_path", kind = "contract" }
 ]
 tests = [
   { package = "duplicity-core", name = "restore_plan_preserves_component_paths_and_closes_directory_ancestors" },
@@ -1113,7 +1114,15 @@ tests = [
   { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_strict_ancestor" },
   { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_unrelated_paths" },
   { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_excludes_near_prefix_sibling" },
-  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_empty_root" }
+  { package = "duplicity-core", name = "verified::restore_selection::tests::entry_selected_includes_empty_root" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_no_roots" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_first_root_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_later_root_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_no_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_exact_limit_match" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_one_over_limit" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_near_prefix_sibling" },
+  { package = "duplicity-core", name = "verified::restore_selection::tests::scan_roots_for_path_overflow" }
 ]
 
 [[milestone]]

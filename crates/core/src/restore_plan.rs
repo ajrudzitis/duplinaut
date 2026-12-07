@@ -112,17 +112,15 @@ impl<'a> RestorePlan<'a> {
         let mut checks = 0usize;
         for (path, entry) in state.entries() {
             let included = if let Some(roots) = roots {
-                let mut included = false;
-                for root in roots {
-                    checks = checks
-                        .checked_add(1)
-                        .filter(|checks| *checks <= limits.max_candidate_checks)
-                        .ok_or(RestorePlanError::Limit)?;
-                    if crate::verified::restore_selection::entry_selected(root, path) {
-                        included = true;
-                        break;
-                    }
-                }
+                let (included, next_checks) =
+                    crate::verified::restore_selection::scan_roots_for_path(
+                        roots,
+                        path,
+                        checks,
+                        limits.max_candidate_checks,
+                    )
+                    .ok_or(RestorePlanError::Limit)?;
+                checks = next_checks;
                 included
             } else {
                 checks = checks
