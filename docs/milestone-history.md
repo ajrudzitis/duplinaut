@@ -2,6 +2,34 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 5 — parser and chain-planning proof gaps (issue #6)
+
+The three composition surfaces are resolved and the bounded proof work is complete
+at source SHA `715003c6a1ac29b44c8b032f72eb9145fef06db2`:
+
+- **Public filename composition (F-1) — complete.** `parse_name` refines a total
+  raw-grammar model (`ensures result == parse_name_grammar_model(input@, config)`)
+  composing the proved prefix/stem scanner (`name_candidate_remainders`), all
+  twelve body iff refinements (strengthened with the reverse-success
+  `forall ... ==> outcome == Ok(name)` that the prior contract omitted), and the
+  candidate/finalization controller. The `names` milestone is now `proved = true`
+  and `gate = true`, enforcing Duvet implementation/test coverage for
+  PARSE-NAME-001..007. See [acceptance](docs/name-raw-grammar-iff-acceptance.md).
+- **Tar header admission composition — complete.** `admit_tar_header`
+  (`crates/core/src/verified/tar_header_admission.rs`) composes checksum-field
+  decode → checksum → profile → mode → unsigned-fields → mtime with the exact
+  documented error precedence, and is wired into `TarVolume::parse`.
+- **Chain/descriptor bridge — reused.** `ChainPlan::selected_set_at` and the
+  17-obligation `chain-controller` remain the accepted proofs; the opaque
+  `sets()`/`manifests()` iterator adapters stay an explicit trusted boundary.
+
+Full local `cargo xtask ci` passes (Verus 2,047/3,183/1,375, zero errors; 468 core
+tests; Duvet trace; formatting; strict Clippy; named-test validation). Hosted
+Linux assurance, Duvet Pages publication, and independent implementation review
+remain pending. The whole `TarVolume::parse` entry-loop controller refinement
+(F-2) stays an explicitly deferred non-release follow-up, as permitted by the
+issue.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
