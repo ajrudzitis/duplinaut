@@ -23,6 +23,7 @@ use crate::{
         restore_journal::{
             journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
         },
+        restore_parent::resolve_parent_index,
         restore_publication::{
             decide_publication_cleanup, PublicationCleanup, PublicationDecision,
         },
@@ -438,17 +439,21 @@ fn prepare<'a>(
         let parent = if parent_parts.is_empty() {
             0
         } else {
-            {
-                let mut index = None;
-                for (i, n) in nodes.iter().enumerate() {
-                    work.tick()?;
-                    if n.path.components() == parent_parts {
-                        index = Some(i + 1);
-                        break;
-                    }
-                }
-                index.ok_or(Cause::InvalidPlan)?
+            let paths: Vec<_> = nodes.iter().map(|n| n.path.clone()).collect();
+            let parent_bytes = parent_parts.join(b"/".as_slice());
+            let parent_path = crate::path::BackupPath::parse(
+                &parent_bytes,
+                false,
+                parent_bytes.len(),
+                parent_parts.len(),
+            )
+            .map_err(|_| Cause::InvalidPlan)?;
+            let index = resolve_parent_index(&paths, &parent_path);
+            // Charge every candidate through the first match, or every node if absent.
+            for _ in 0..index.unwrap_or(nodes.len()) {
+                work.tick()?;
             }
+            index.ok_or(Cause::InvalidPlan)?
         };
         nodes.push(Node {
             path: entry.path(),
