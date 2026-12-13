@@ -20,6 +20,10 @@ use crate::{
         restore_finalize::{
             advance_finalization_cursor, start_finalization, FinalizationCursor, FinalizationEvent,
         },
+        restore_journal::{
+            journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
+        },
+        restore_parent::paths_share_components,
         restore_publication::{
             decide_publication_cleanup, PublicationCleanup, PublicationDecision,
         },
@@ -191,11 +195,11 @@ impl<H: Hooks> Forward<'_, H> {
         state: &mut Journal,
         f: impl FnOnce() -> Result<T, Errno>,
     ) -> Result<T, Cause> {
-        *state = Journal::PossiblyCreated;
+        *state = journal_phase_after_attempt(*state, false);
         self.tick()?;
         self.hooks.before(op)?;
         let value = f()?;
-        *state = Journal::Created;
+        *state = journal_phase_after_attempt(*state, true);
         self.hooks.after(op)?;
         Ok(value)
     }
@@ -219,12 +223,6 @@ impl<H: Hooks> Forward<'_, H> {
         self.hooks.after(op)?;
         Ok(result)
     }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Journal {
-    Unattempted,
-    PossiblyCreated,
-    Created,
 }
 struct Node<'a> {
     path: &'a crate::path::BackupPath,
@@ -441,17 +439,15 @@ fn prepare<'a>(
         let parent = if parent_parts.is_empty() {
             0
         } else {
-            {
-                let mut index = None;
-                for (i, n) in nodes.iter().enumerate() {
-                    work.tick()?;
-                    if n.path.components() == parent_parts {
-                        index = Some(i + 1);
-                        break;
-                    }
+            let mut index = None;
+            for (i, n) in nodes.iter().enumerate() {
+                work.tick()?;
+                if paths_share_components(n.path, parent_parts) {
+                    index = Some(i + 1);
+                    break;
                 }
-                index.ok_or(Cause::InvalidPlan)?
             }
+            index.ok_or(Cause::InvalidPlan)?
         };
         nodes.push(Node {
             path: entry.path(),
@@ -779,7 +775,7 @@ fn cleanup<H: Hooks>(
     let journaled_nodes = p
         .nodes
         .iter()
-        .filter(|node| node.journal != Journal::Unattempted)
+        .filter(|node| journal_entry_attempted(node.journal))
         .count();
     let Some(mut left) = cleanup_schedule_bound(CleanupSchedule {
         created_entries: p.cleanup_created_entries,
@@ -817,7 +813,7 @@ fn cleanup<H: Hooks>(
         .nodes
         .iter()
         .rev()
-        .filter(|n| n.journal != Journal::Unattempted)
+        .filter(|n| journal_entry_attempted(n.journal))
     {
         if let Ok(fd) = fd(&p.dirs, node.parent) {
             let flags = if node.entry.entry_type() == EntryType::Directory {

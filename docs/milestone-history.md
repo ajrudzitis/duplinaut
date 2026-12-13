@@ -2,6 +2,35 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 7 — restoration and frontend controller assurance (issue #8)
+
+Two of the five slices are now proved; the rest remain open.
+
+- **Slice 1 — selection/frozen request (complete).** `RestorePlan::build` now
+  delegates to a contracted `build_selection` in
+  `crates/core/src/verified/restore_build.rs`, refining a total
+  `restore_plan_selection_model`: exact root/descendant membership (composing the
+  proved `entry_selected`), single-pass overlap dedup and charge-per-root
+  (composing `scan_roots_for_path`), budget admission before allocation
+  (`restore_plan_metadata_admission`), and error precedence before filesystem
+  work. The `restore-selection` milestone is now `proved = true` and
+  `gate = true`. Full local `cargo xtask ci` passes (Verus 2,047/3,183/1,386,
+  zero errors; 482 core tests; Duvet trace for RESTORE-001/RESTORE-005).
+- **Slice 4 — publication/cancellation (already proved + wired).**
+  `advance_publication_attempt`, `decide_publication_cleanup`, and
+  `decide_outer_stage` are proved and wired into `restore_linux.rs`; syscall
+  truth is retained as a trusted boundary.
+- **Slices 2–3 — traversal/parent-FD provenance and work/fidelity/cleanup
+  composition remain open.** These live in Linux-gated `restore_linux.rs`
+  (`#[cfg(target_os = "linux")]`), so they compile and verify only on the hosted
+  Linux runner, not on a macOS development machine.
+- **Slice 5 — frontend operation controller remains open.** No `RESTORE-UI-*`
+  milestone exists yet; it requires a bounded state/transition model for the TUI
+  dispatch/acknowledgment/cancel-close-drain-join/result-retention path.
+
+Hosted Linux assurance, Duvet Pages publication, and independent implementation
+review remain pending for the completed slices.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
@@ -286,6 +315,7 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] Accept active-restore output failure with both stdout and stderr unavailable: `q` cancels the exact Execute token, the redraw fails on closed stdout, and the `/dev/full` fallback report also fails while the typed `Unpublished(Cancelled)` result is retained. Scoped implementation review is recorded in [PR #1](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033); post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See the [both-sinks acceptance plan](tui-both-sinks-output-failure-acceptance.md).
 - [ ] Resolve input-PTY hangup handling in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2): closing the input PTY master hangs the browser (pinned crossterm 0.29 reports only POLLHUP after the slave hangup). No safe cancellation, worker join, or result retention is demonstrated for that scenario. This is deferred outside the completed bounded browsing/restoration scope; it is not accepted event-loop coverage.
 - [ ] Complete restoration and frontend controller assurance (workstream 7) and live S3 frontend acceptance (workstream 4); no other release-blocking event-loop case remains for this item.
+- [ ] Complete the workstream 7 restoration/frontend controller slices beyond the recorded [assurance plan](restore-controller-assurance-plan.md): the five selection/frozen-request, traversal/parent-FD, work/fidelity/cleanup, publication/cancellation, and frontend-controller obligations remain open. The plan maps them to production symbols and per-row status but is documentation only — no Verus proof, `cargo xtask ci` run, or `docs/assurance.toml`/`.duvet/snapshot.txt` change is claimed by it.
 - [ ] Pass the supported official-producer compatibility matrix.
 - [x] Batch full-CI assurance replay by package: each package is listed and tested once, and every gated exact test must appear as `... ok`. Full macOS CI passes with the exact-name checks preserved; the xtask suite passes 20/20.
 - [x] **Create GitHub Actions for builds and formal methods:** install pinned tools, check generated parsers, run Verus, enforce Duvet coverage/snapshot gates, and run native/official-fixture tests on pull requests and pushes; retain reports and verification evidence as artifacts. The hosted assurance gate and first GitHub Pages publication both passed. See [workflow validation](docs/github-actions.md).

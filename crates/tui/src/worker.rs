@@ -10,6 +10,7 @@ use duplicity_core::{
     names::{NameConfig, Timestamp},
     reader::{Catalog, ReaderError, ReaderLimits, ValidatedSnapshot},
     source::{Cancellation, ObjectSource},
+    FrontendDispatch,
 };
 use std::{
     io,
@@ -130,6 +131,9 @@ pub struct Worker {
     join_observer: Option<mpsc::SyncSender<()>>,
 }
 impl Worker {
+    //= docs/parsing-requirements.md#restore-ui-007
+    //= type=implementation
+    //# The frontend MUST run plan preparation and filesystem restoration outside the terminal event/render loop, with an operation-specific cancellation token and explicit running/cancellation-requested states.
     pub fn start(
         source: Arc<dyn ObjectSource>,
         prefix: String,
@@ -287,25 +291,38 @@ impl Worker {
             join_observer: None,
         })
     }
+    //= docs/parsing-requirements.md#restore-ui-006
+    //= type=implementation
+    //# The frontend MUST retain one frozen operation's exact snapshot, roots, destination and bounded plan summary across preview and confirmation, and keep at most one active scan, preview or restoration with bounded request/reply queues.
     pub fn send(&mut self, command: Command) -> io::Result<()> {
         let id = command.id();
-        if self.active.is_some() || id <= self.last {
-            return Err(io::Error::other("worker busy or stale operation"));
+        let next = FrontendDispatch {
+            active: self.active,
+            last: self.last,
         }
+        .try_begin(id)
+        .ok_or_else(|| io::Error::other("worker busy or stale operation"))?;
         self.requests
             .as_ref()
             .ok_or_else(|| io::Error::other("worker closed"))?
             .try_send(command)
             .map_err(|_| io::Error::other("worker unavailable"))?;
-        self.active = Some(id);
-        self.last = id;
+        self.active = next.active;
+        self.last = next.last;
         Ok(())
     }
+    //= docs/parsing-requirements.md#restore-ui-006
+    //= type=implementation
+    //# The frontend MUST retain one frozen operation's exact snapshot, roots, destination and bounded plan summary across preview and confirmation, and keep at most one active scan, preview or restoration with bounded request/reply queues.
     pub fn poll(&mut self) -> Result<Reply, mpsc::TryRecvError> {
         let reply = self.replies.try_recv()?;
-        if self.active == Some(reply.id()) {
-            self.active = None;
+        let next = FrontendDispatch {
+            active: self.active,
+            last: self.last,
         }
+        .note_reply(reply.id());
+        self.active = next.active;
+        self.last = next.last;
         Ok(reply)
     }
     //= docs/parsing-requirements.md#restore-ui-012
