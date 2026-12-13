@@ -5,13 +5,20 @@ verus! {
 
 use crate::path::BackupPath;
 #[cfg(verus_keep_ghost)]
-use crate::path::component_prefix;
+use vstd::std_specs::cmp::PartialEqSpec;
+
+pub open spec fn parent_matches_model(
+    paths: Seq<Seq<Seq<u8>>>,
+    parent: Seq<Seq<u8>>,
+) -> Seq<bool> {
+    paths.map_values(|path: Seq<Seq<u8>>| path == parent)
+}
 
 pub open spec fn restore_parent_index_model(
     paths: Seq<Seq<Seq<u8>>>,
     parent: Seq<Seq<u8>>,
 ) -> Option<usize> {
-    let matches = paths.map_values(|path: Seq<Seq<u8>>| path == parent);
+    let matches = parent_matches_model(paths, parent);
     match matches.index_of_first(true) {
         Some(index) => Some((index + 1) as usize),
         None => None,
@@ -21,66 +28,122 @@ pub open spec fn restore_parent_index_model(
 //= docs/parsing-requirements.md#restore-012
 //= type=implementation
 //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-pub(crate) fn resolve_parent_index(
-    paths: &[BackupPath],
-    parent: &BackupPath,
-) -> (result: Option<usize>)
-    ensures result == restore_parent_index_model(paths@.map_values(|p: BackupPath| p@), parent@),
+pub(crate) fn paths_share_components(
+    path: &BackupPath,
+    parent: &[Vec<u8>],
+) -> (result: bool)
+    ensures
+        result == (path@ == parent@.map_values(|component: Vec<u8>| component@)),
+        // In the native loop, all earlier candidates have already compared unequal.
+        result ==> forall|paths: Seq<Seq<Seq<u8>>>, examined: int|
+            paths.len() <= usize::MAX && 0 <= examined < paths.len()
+            && paths[examined] == path@
+            && (forall|i: int| 0 <= i < examined
+                ==> paths[i] != parent@.map_values(|component: Vec<u8>| component@))
+            ==> restore_parent_index_model(
+                paths, parent@.map_values(|component: Vec<u8>| component@),
+            ) == Some((examined + 1) as usize),
 {
-    let ghost values = paths@.map_values(|p: BackupPath| p@);
-    let ghost matches = values.map_values(|path: Seq<Seq<u8>>| path == parent@);
-    let ghost k = match matches.index_of_first(true) {
-        Some(index) => index,
-        None => paths.len() as int,
-    };
+    let parts = path.components();
+    let candidate = parts.as_slice();
+    let result = candidate == parent;
     proof {
-        matches.index_of_first_ensures(true);
-        assert forall|i: int| 0 <= i < k
-            implies values[i] != parent@ by {
-            assert(matches[i] == (values[i] == parent@));
-            assert(!matches[i]);
-        }
-    }
-    let mut index = 0usize;
-    while index < paths.len()
-        invariant
-            values == paths@.map_values(|p: BackupPath| p@),
-            index <= paths.len(),
-            index <= k <= paths.len(),
-            k < paths.len() ==> values[k] == parent@,
-            forall|i: int| 0 <= i < k ==> values[i] != parent@,
-            restore_parent_index_model(values, parent@)
-                == if k < paths.len() { Some((k + 1) as usize) } else { None },
-        decreases paths.len() - index,
-    {
-        let candidate = &paths[index];
-        // Mutual component prefixes mean equality, including component boundaries.
-        let equal = candidate.is_component_prefix_of(parent)
-            && parent.is_component_prefix_of(candidate);
-        proof {
-            reveal(component_prefix);
-            if equal {
-                assert(candidate@ =~= parent@);
-            } else if candidate@ == parent@ {
-                assert(component_prefix(candidate@, parent@));
-                assert(component_prefix(parent@, candidate@));
+        vstd::std_specs::vec::axiom_spec_len(parts);
+        let actual = parts@.map_values(|component: Vec<u8>| component@);
+        let expected = parent@.map_values(|component: Vec<u8>| component@);
+        assert(candidate@ == parts@);
+        assert(actual == path@);
+        assert(<[Vec<u8>] as PartialEqSpec>::obeys_eq_spec());
+        assert(result == candidate.eq_spec(parent));
+        if result {
+            assert forall|i: int| 0 <= i < actual.len()
+                implies actual[i] == expected[i] by {
+                assert(candidate@[i].eq_spec(&parent@[i]));
+                assert(candidate@[i]@ =~= parent@[i]@);
             }
-            assert(equal == (values[index as int] == parent@));
+            assert(actual =~= expected);
+        } else if actual == expected {
+            assert forall|i: int| 0 <= i < parts.len()
+                implies candidate@[i].eq_spec(&parent@[i]) by {
+                assert(0 <= i < actual.len());
+                assert(0 <= i < expected.len());
+                assert(actual[i] == parts@[i]@);
+                assert(expected[i] == parent@[i]@);
+                assert(actual[i] == expected[i]);
+                assert(candidate@[i]@ == parent@[i]@);
+            }
         }
-        if equal {
-            assert(index == k);
-            return Some(index + 1);
+        assert(result == (path@ == expected));
+        if result {
+            assert forall|paths: Seq<Seq<Seq<u8>>>, examined: int|
+                paths.len() <= usize::MAX && 0 <= examined < paths.len()
+                && paths[examined] == path@
+                && (forall|i: int| 0 <= i < examined ==> paths[i] != expected)
+                implies restore_parent_index_model(paths, expected)
+                    == Some((examined + 1) as usize) by {
+                resolve_parent_index(paths, expected, examined);
+                assert(restore_parent_index_model(paths, expected)
+                    == Some((examined + 1) as usize));
+            }
         }
-        index += 1;
     }
-    None
+    result
+}
+
+/// The native loop maintains that all earlier candidates differ from `parent`.
+/// A successful predicate stops at `examined`; a failed one extends that
+/// invariant. Reaching the length returns no index. `examined + 1` is also the
+/// number of ticks on a match; exhaustion charges exactly `paths.len()` ticks.
+/// This lemma connects those loop exits to the first-match model; it does not
+/// claim verification of the native controller or cancellation integration.
+pub(crate) proof fn resolve_parent_index(
+    paths: Seq<Seq<Seq<u8>>>,
+    parent: Seq<Seq<u8>>,
+    examined: int,
+)
+    requires
+        paths.len() <= usize::MAX,
+        0 <= examined <= paths.len(),
+        forall|i: int| 0 <= i < examined ==> paths[i] != parent,
+    ensures
+        examined < paths.len() && paths[examined] == parent
+            ==> restore_parent_index_model(paths, parent) == Some((examined + 1) as usize),
+        examined == paths.len() ==> restore_parent_index_model(paths, parent) == None,
+        examined < paths.len() && paths[examined] != parent
+            ==> forall|i: int| 0 <= i < examined + 1 ==> paths[i] != parent,
+{
+    let matches = parent_matches_model(paths, parent);
+    matches.index_of_first_ensures(true);
+    assert forall|i: int| 0 <= i < examined implies !matches[i] by {
+        assert(paths[i] != parent);
+    }
+    match matches.index_of_first(true) {
+        Some(first) => {
+            assert(paths[first] == parent);
+            assert(first >= examined);
+            if examined < paths.len() && paths[examined] == parent {
+                assert(matches[examined]);
+                if first > examined {
+                    assert(!matches[examined]);
+                }
+                assert(first == examined);
+                assert(restore_parent_index_model(paths, parent)
+                    == Some((examined + 1) as usize));
+            }
+        },
+        None => {
+            if examined < paths.len() {
+                assert(!matches[examined]);
+            }
+        },
+    }
 }
 
 }
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_parent_index;
+    use super::paths_share_components;
     use crate::path::BackupPath;
 
     fn path(bytes: &[u8]) -> BackupPath {
@@ -91,43 +154,33 @@ mod tests {
     //= docs/parsing-requirements.md#restore-012
     //= type=test
     //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-    fn parent_index_empty_paths() {
-        assert_eq!(resolve_parent_index(&[], &path(b"a/b")), None);
+    fn parent_components_match_borrowed_prefix() {
+        let child = path(b"a/b/c");
+        let parts = child.components();
+        let parent = &parts[..parts.len() - 1];
+        assert!(paths_share_components(&path(b"a/b"), parent));
+        assert!(!paths_share_components(&path(b"a"), parent));
+        assert!(!paths_share_components(&child, parent));
     }
 
     #[test]
     //= docs/parsing-requirements.md#restore-012
     //= type=test
     //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-    fn parent_index_first_match_at_zero() {
-        let paths = [path(b"a/b"), path(b"a/b"), path(b"c")];
-        assert_eq!(resolve_parent_index(&paths, &path(b"a/b")), Some(1));
-    }
-
-    #[test]
-    //= docs/parsing-requirements.md#restore-012
-    //= type=test
-    //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-    fn parent_index_first_match_later() {
-        let paths = [path(b"a"), path(b"a/b/c"), path(b"a/b"), path(b"a/b")];
-        assert_eq!(resolve_parent_index(&paths, &path(b"a/b")), Some(3));
-    }
-
-    #[test]
-    //= docs/parsing-requirements.md#restore-012
-    //= type=test
-    //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-    fn parent_index_no_match() {
-        let paths = [path(b"a"), path(b"a/b/c"), path(b"c")];
-        assert_eq!(resolve_parent_index(&paths, &path(b"a/b")), None);
-    }
-
-    #[test]
-    //= docs/parsing-requirements.md#restore-012
-    //= type=test
-    //# The backend MUST enforce independent checked budgets for created entries, retained directory FDs, owned metadata, path/name/target bytes, total regular payload bytes, forward work, staging-name attempts, and cleanup work before the associated allocation or syscall.
-    fn parent_index_near_prefix_sibling() {
-        assert_eq!(resolve_parent_index(&[path(b"a/b")], &path(b"a/bc")), None);
-        assert_eq!(resolve_parent_index(&[path(b"a/bc")], &path(b"a/b")), None);
+    fn parent_components_preserve_boundaries_and_bytes() {
+        let parent = path(b"a/b");
+        assert!(!paths_share_components(&path(b"a/bc"), parent.components()));
+        assert!(!paths_share_components(&path(b"ab"), parent.components()));
+        let parent = path(b"a/\xff");
+        assert!(paths_share_components(
+            &path(b"a/\xff"),
+            parent.components()
+        ));
+        assert!(!paths_share_components(
+            &path(b"a/\xfe"),
+            parent.components()
+        ));
+        assert!(paths_share_components(&path(b"."), &[]));
+        assert!(!paths_share_components(&path(b"a"), &[]));
     }
 }

@@ -23,7 +23,7 @@ use crate::{
         restore_journal::{
             journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
         },
-        restore_parent::resolve_parent_index,
+        restore_parent::paths_share_components,
         restore_publication::{
             decide_publication_cleanup, PublicationCleanup, PublicationDecision,
         },
@@ -439,19 +439,13 @@ fn prepare<'a>(
         let parent = if parent_parts.is_empty() {
             0
         } else {
-            let paths: Vec<_> = nodes.iter().map(|n| n.path.clone()).collect();
-            let parent_bytes = parent_parts.join(b"/".as_slice());
-            let parent_path = crate::path::BackupPath::parse(
-                &parent_bytes,
-                false,
-                parent_bytes.len(),
-                parent_parts.len(),
-            )
-            .map_err(|_| Cause::InvalidPlan)?;
-            let index = resolve_parent_index(&paths, &parent_path);
-            // Charge every candidate through the first match, or every node if absent.
-            for _ in 0..index.unwrap_or(nodes.len()) {
+            let mut index = None;
+            for (i, n) in nodes.iter().enumerate() {
                 work.tick()?;
+                if paths_share_components(n.path, parent_parts) {
+                    index = Some(i + 1);
+                    break;
+                }
             }
             index.ok_or(Cause::InvalidPlan)?
         };
