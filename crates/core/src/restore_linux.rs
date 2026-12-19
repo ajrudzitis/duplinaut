@@ -20,6 +20,7 @@ use crate::{
         restore_finalize::{
             advance_finalization_cursor, start_finalization, FinalizationCursor, FinalizationEvent,
         },
+        restore_finalize_fold::finalization_fold_checkpoint,
         restore_journal::{
             journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
         },
@@ -709,6 +710,15 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
             )
             .ok_or(Cause::Fidelity)?;
         }
+        // The verified checkpoint establishes next_index == i and equates the
+        // remaining continuation to finalize_reverse for any plan-length bitmap.
+        if !finalization_fold_checkpoint(p.nodes.len(), i, finalization) {
+            return Err(Cause::Fidelity);
+        }
+    }
+    // Also cover an empty plan, where the reverse loop has no iterations.
+    if !finalization_fold_checkpoint(p.nodes.len(), 0, finalization) {
+        return Err(Cause::Fidelity);
     }
     finalization = advance_finalization_cursor(finalization, FinalizationEvent::BeginRoot)
         .ok_or(Cause::Fidelity)?;

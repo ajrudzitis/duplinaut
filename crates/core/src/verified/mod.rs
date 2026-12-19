@@ -41,6 +41,8 @@ pub(crate) mod restore_file_size;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_finalize;
 #[cfg(target_os = "linux")]
+pub(crate) mod restore_finalize_fold;
+#[cfg(target_os = "linux")]
 pub(crate) mod restore_journal;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_parent;
