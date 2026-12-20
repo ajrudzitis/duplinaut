@@ -123,8 +123,10 @@ polls Linux stdin directly after the master closes and enters controlled
 shutdown with stdout live. The split-PTY cases cover idle browsing, a held
 scan, and Execute held before backend entry or after publication. They record
 post-hangup `EIO` separately from the child's raw-mode restoration result.
-Hosted Linux assurance and independent review remain pending. Live S3 acceptance remains workstream 4 and frontend controller
-proofs workstream 7. These are not reopened workstream 1 finish conditions; no
+All four focused tests and full hosted Linux assurance passed in
+[PR run 50595716649](https://github.com/ajrudzitis/duplinaut/actions/runs/50595716649).
+Independent implementation review is pending. Live S3 acceptance remains
+workstream 4 and frontend controller proofs workstream 7. These are not reopened workstream 1 finish conditions; no
 exhaustive event, platform, or crypto-profile claim is made.
 
 - [x] Create the executable crate with no unsupported feature claims.
@@ -163,7 +165,7 @@ exhaustive event, platform, or crypto-profile claim is made.
 - [x] Test one-shot RESTORE-UI-004 confirmation: the first Press Enter consumes and clears the armed acknowledgment, and a second Enter cannot confirm again; independent review and full macOS CI passed. This exercises the pure confirmation helper only; it does not test worker execution.
 - [x] Verify on macOS that ordinary local and S3 CLI configurations parse without a restore destination while native restore flags remain rejected; independent review and full CI passed. This is CLI parsing coverage only.
 - [x] Connect explicitly acknowledged selection to native Linux publication; use the existing SDK credential provider.
-- [x] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; input-PTY hangup is tracked in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and is now handled by the separate [input-hangup acceptance](../../docs/tui-input-hangup-acceptance.md), pending hosted Linux assurance and independent review. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
+- [x] Bound the remaining frontend test surface: the release-blocking event-loop fault coverage (q-triggered, close-only active-restore and read-only-scan, and both-sinks output failure) is complete; input-PTY hangup is tracked in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2) and is covered by the separate [input-hangup acceptance](../../docs/tui-input-hangup-acceptance.md). Hosted Linux assurance passed and independent review is pending. Live S3 frontend acceptance maps to workstream 4 and frontend controller proofs to workstream 7; no other release-blocking display-escaping, error, interaction, cancellation, or resize case is enumerated.
 
 See [requirements](../../docs/parsing-requirements.md) and the [machine ledger](../../docs/assurance.toml).
 

@@ -1,8 +1,9 @@
 # TUI input-PTY hangup acceptance
 
-PR #14 exercises idle browsing, a held read-only scan, and a held Linux restore
-with stdout still live. Hosted Linux assurance and independent implementation
-review are pending for the fix. Duvet Pages publication is recorded after merge.
+All four split-PTY cases and full hosted Linux assurance passed for fix
+`058964dc9ca2330065ddc23e7182a094f1d170d7`. [branch run 50595713404](https://github.com/ajrudzitis/duplinaut/actions/runs/50595713404) tested that exact
+commit. [PR run 50595716649](https://github.com/ajrudzitis/duplinaut/actions/runs/50595716649) also passed. Independent implementation review of the fix is pending.
+Duvet Pages publication is recorded after merge.
 
 ## Production behavior
 
