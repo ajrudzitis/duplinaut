@@ -32,6 +32,29 @@ fn pressed_key(event: Event) -> Option<KeyCode> {
     }
 }
 
+fn check_terminal_input() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    if crate::terminal::input_tty_hung_up()? {
+        return Err(io::Error::other("terminal input hung up"));
+    }
+    Ok(())
+}
+
+fn poll_input(timeout: Duration) -> io::Result<bool> {
+    check_terminal_input()?;
+    // The Linux tty backend skips its poll and buffered parser at zero timeout.
+    // Give input drains one bounded poll interval to find queued events.
+    #[cfg(target_os = "linux")]
+    let timeout = timeout.max(Duration::from_millis(1));
+    let pending = event::poll(timeout);
+    check_terminal_input()?;
+    pending
+}
+
+fn discard_input() -> io::Result<()> {
+    event::read().map(|_| ())
+}
+
 fn needs_unlock(error: &ReaderError) -> bool {
     matches!(
         error,
@@ -453,6 +476,7 @@ pub fn run_configured(
         &mut crate::terminal::Native::default(),
         |terminal, worker, cancel| -> io::Result<()> {
             loop {
+                check_terminal_input()?;
                 match worker.poll() {
                     Ok(reply) => {
                         if let Some(reply) = dispatch_reply(
@@ -653,18 +677,15 @@ pub fn run_configured(
                 if preview.is_some() && !ack.armed {
                     crate::restore_flow::drain_pending(
                         &mut ack,
-                        || event::poll(Duration::ZERO),
-                        || {
-                            let _ = event::read()?;
-                            Ok(())
-                        },
+                        || poll_input(Duration::ZERO),
+                        discard_input,
                     )?;
                     if ack.armed {
                         status = "Type the exact ASCII word restore, then Enter.".into();
                     }
                     continue;
                 }
-                if !event::poll(Duration::from_millis(50))? {
+                if !poll_input(Duration::from_millis(50))? {
                     continue;
                 }
                 let Some(code) = pressed_key(event::read()?) else {
@@ -687,21 +708,15 @@ pub fn run_configured(
                             ack.clear();
                             status = "Archive unlock cancelled; no snapshot was created.".into();
                             drain_queued_prompt_events(
-                                || event::poll(Duration::ZERO),
-                                || {
-                                    let _ = event::read()?;
-                                    Ok(())
-                                },
+                                || poll_input(Duration::ZERO),
+                                discard_input,
                             )?;
                         }
                         PromptResult::Complete(selected_credentials) => {
                             credential_prompt = None;
                             drain_queued_prompt_events(
-                                || event::poll(Duration::ZERO),
-                                || {
-                                    let _ = event::read()?;
-                                    Ok(())
-                                },
+                                || poll_input(Duration::ZERO),
+                                discard_input,
                             )?;
                             let Some((full, target)) = pending_unlock_scan.take() else {
                                 status = "Archive unlock selection lost its pending read.".into();

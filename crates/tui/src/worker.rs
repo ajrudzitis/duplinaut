@@ -253,11 +253,10 @@ impl Worker {
                         Command::Execute { id, frozen, cancel } => {
                             #[cfg(target_os = "linux")]
                             {
-                                #[cfg(test)]
-                                execute_cancel_test_gate(id, &cancel);
+                                #[cfg(not(test))]
                                 let result = restore_flow::execute(frozen, &cancel);
                                 #[cfg(test)]
-                                record_test_execute_result(id, &result);
+                                let result = execute_with_test_gate(id, frozen, &cancel);
                                 Reply::Outcome { id, result }
                             }
                             #[cfg(not(target_os = "linux"))]
@@ -340,21 +339,44 @@ impl Worker {
     }
 }
 
-// The deterministic active-restore PTY acceptance holds the actual Execute
-// command immediately before backend entry. It is absent from production builds.
+// Hold the real Execute before backend entry or after successful publication
+// while its typed result is still pending delivery to the browser.
 #[cfg(all(test, target_os = "linux"))]
-fn execute_cancel_test_gate(id: u64, cancel: &Cancellation) {
+fn execute_with_test_gate(
+    id: u64,
+    frozen: Frozen,
+    cancel: &Cancellation,
+) -> Result<duplicity_core::restore_linux::RestoreOutcome, restore_flow::Error> {
+    use duplicity_core::restore_linux::RestoreOutcome;
+    use std::path::PathBuf;
+
+    let Some(control) = std::env::var_os("DUPLINAUT_RESTORE_CANCEL_CONTROL") else {
+        return restore_flow::execute(frozen, cancel);
+    };
+    let control = PathBuf::from(control);
+    let hold_published = control.join("hold-published-result").exists();
+    if !hold_published {
+        execute_cancel_test_gate(&control, id, cancel);
+    }
+    let result = restore_flow::execute(frozen, cancel);
+    if hold_published {
+        assert!(
+            matches!(&result, Ok(RestoreOutcome::Published(_))),
+            "publication must succeed before the result gate: {result:?}"
+        );
+        execute_cancel_test_gate(&control, id, cancel);
+    }
+    record_test_execute_result(&control, id, &result);
+    result
+}
+
+#[cfg(all(test, target_os = "linux"))]
+fn execute_cancel_test_gate(control: &std::path::Path, id: u64, cancel: &Cancellation) {
     use std::{
-        fs,
-        path::PathBuf,
-        thread,
+        fs, thread,
         time::{Duration, Instant},
     };
 
-    let Some(control) = std::env::var_os("DUPLINAUT_RESTORE_CANCEL_CONTROL") else {
-        return;
-    };
-    let control = PathBuf::from(control);
     assert!(
         !control.join("execute-entered").exists(),
         "only one Execute may enter this acceptance gate"
@@ -402,13 +424,11 @@ fn execute_cancel_test_gate(id: u64, cancel: &Cancellation) {
 
 #[cfg(all(test, target_os = "linux"))]
 fn record_test_execute_result(
+    control: &std::path::Path,
     id: u64,
     result: &Result<duplicity_core::restore_linux::RestoreOutcome, restore_flow::Error>,
 ) {
-    use std::{fs, path::PathBuf};
-    let Some(control) = std::env::var_os("DUPLINAUT_RESTORE_CANCEL_CONTROL") else {
-        return;
-    };
+    use std::fs;
     let outcome = match result {
         Ok(duplicity_core::restore_linux::RestoreOutcome::Unpublished(value))
             if value.cause == duplicity_core::restore_linux::Cause::Cancelled
@@ -419,6 +439,11 @@ fn record_test_execute_result(
         Ok(duplicity_core::restore_linux::RestoreOutcome::Unpublished(value)) => {
             panic!("unexpected unpublished Execute result: {value:?}")
         }
+        Ok(duplicity_core::restore_linux::RestoreOutcome::Published(_))
+            if control.join("hold-published-result").exists() =>
+        {
+            "outcome=Published"
+        }
         Ok(duplicity_core::restore_linux::RestoreOutcome::Published(_)) => {
             panic!("cancelled Execute unexpectedly published")
         }
@@ -427,7 +452,6 @@ fn record_test_execute_result(
         }
         Err(error) => panic!("cancelled Execute did not return a typed backend outcome: {error:?}"),
     };
-    let control = PathBuf::from(control);
     let temporary = control.join("execute-result.pending");
     fs::write(&temporary, format!("operation_id={id};{outcome}\n"))
         .expect("write restore-cancel result marker");
@@ -459,7 +483,7 @@ pub fn finish(
     });
     if terminal.failed() || shutdown.is_err() {
         let output = if let Some(value) = &outcome {
-            restore_flow::fallback(value, sink).err()
+            restore_flow::fallback_for_request(value, destination.as_deref(), sink).err()
         } else if shutdown.is_err() {
             match restore_flow::unavailable(destination.as_deref(), operation) {
                 Ok(text) => sink.write_all(text.as_bytes()).err(),

@@ -140,8 +140,9 @@ restoration on exit. Its receipt names limitations; it is not exhaustive termina
 fault injection, resize, cancellation-race or live S 3 testing. Pure channel/output
 fault tests and the active-restore shutdown-helper integration exercise lifecycle
 primitives. The accepted terminal-loop fault surface consists of the q-triggered, close-only, and both-sinks
-cases linked in the closeout record. [Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2)
-remains unresolved, with no demonstrated safe cancellation, worker join, or
-result retention for input loss. Frontend state-machine/controller proofs remain
+cases linked in the closeout record. The separate [input-PTY hangup follow-up](tui-input-hangup-acceptance.md)
+uses a direct Linux stdin poll and the same lifecycle for cancellation, worker
+drain and join, and typed result reporting with stdout live. The split-PTY
+regressions passed in hosted Linux assurance. Frontend state-machine/controller proofs remain
 workstream 7 and live S3 acceptance workstream 4. Backend fault/race/containment
 evidence is separately recorded and not replaced by frontend annotations.

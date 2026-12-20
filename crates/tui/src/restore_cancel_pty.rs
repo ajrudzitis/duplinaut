@@ -34,6 +34,8 @@ const OUTPUT_FAILURE_DRIVER: &str =
     "restore_cancel_pty::gated_restore_output_failure_browser_helper";
 const OUTPUT_FAILURE_CONFIG: &[u8] = b"duplinaut active-restore output-failure driver v1\n";
 const OUTPUT_FAILURE_COMPLETE: &[u8] = b"browser-returned; event=true teardown=true raw_failed=false screen_failed=true cursor_failed=true; outcome=Unpublished-Cancelled uncertain_outer=false unavailable=false output_failed=false operation=3 joined=true\n";
+const INPUT_HANGUP_DRIVER: &str = "restore_cancel_pty::gated_restore_input_hangup_browser_helper";
+const INPUT_HANGUP_CONFIG: &[u8] = b"duplinaut active-restore input-hangup driver v1\n";
 const BOTH_SINKS_DRIVER: &str = "restore_cancel_pty::gated_restore_both_sinks_browser_helper";
 const BOTH_SINKS_CONFIG: &[u8] = b"duplinaut active-restore both-sinks output-failure driver v1\n";
 const BOTH_SINKS_COMPLETE: &[u8] = b"browser-returned; event=true teardown=true raw_failed=false screen_failed=true cursor_failed=true; outcome=Unpublished-Cancelled uncertain_outer=false unavailable=false output_failed=true operation=3 joined=true\n";
@@ -381,6 +383,106 @@ fn gated_restore_output_failure_browser_helper() {
         .flush()
         .expect("flush fallback diagnostics");
     publish(&control, "browser-returned", OUTPUT_FAILURE_COMPLETE).unwrap();
+    std::process::exit(0);
+}
+
+#[test]
+#[ignore = "internal isolated active-restore input-hangup PTY driver"]
+fn gated_restore_input_hangup_browser_helper() {
+    use duplicity_core::restore_linux::{Cause, RestoreOutcome};
+    use std::os::unix::fs::MetadataExt;
+
+    let control = PathBuf::from(std::env::var_os(CONTROL_ENV).expect("control path required"));
+    assert_eq!(
+        marker(&control, "driver-config").unwrap().as_deref(),
+        Some(INPUT_HANGUP_CONFIG)
+    );
+    setsid().expect("isolate input-hangup helper session");
+    tcgetattr(std::io::stdin()).expect("inherited stdin starts as a terminal");
+    assert!(File::open("/dev/tty").is_err());
+
+    let destination = std::sync::Arc::new(crate::cli::Destination {
+        parent: PathBuf::from(std::env::var_os("DUPLINAUT_RESTORE_CANCEL_DEST_PARENT").unwrap()),
+        name: b"restored".to_vec(),
+    });
+    let source = std::sync::Arc::new(LocalSource::new(fixture()).unwrap());
+    let error = crate::browser::run_configured(
+        source,
+        String::new(),
+        Cancellation::default(),
+        Some(destination.clone()),
+    )
+    .expect_err("closed stdin must produce controlled browser shutdown");
+    let failure = error
+        .get_ref()
+        .and_then(|source| source.downcast_ref::<crate::restore_flow::ShutdownFailure>())
+        .expect("controlled shutdown must retain its typed failure");
+    assert_eq!(failure.operation, Some(3));
+    assert!(failure.initialization.is_none());
+    assert_eq!(
+        failure
+            .terminal
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("terminal input hung up")
+    );
+    assert!(
+        failure.shutdown.is_none(),
+        "worker failed to drain and join"
+    );
+    assert!(failure.output.is_none(), "stderr reporting failed");
+    assert!(!failure.unavailable);
+    let requested = failure.requested_destination.as_ref().unwrap();
+    assert_eq!(requested.parent, destination.parent);
+    assert_eq!(requested.name, destination.name);
+
+    let raw_failed = failure.teardown.as_ref().is_some_and(|error| {
+        let faults = error
+            .get_ref()
+            .and_then(|source| source.downcast_ref::<crate::terminal::TeardownFaults>())
+            .expect("teardown error must retain individual action faults");
+        assert!(faults.screen.is_none() && faults.cursor.is_none());
+        faults.raw.is_some()
+    });
+    let hold_published = marker(&control, "hold-published-result").unwrap().is_some();
+    let (outcome, worker_result) = match (hold_published, failure.outcome.as_ref()) {
+        (false, Some(RestoreOutcome::Unpublished(value))) => {
+            assert_eq!(value.cause, Cause::Cancelled);
+            assert!(value.uncertain_outer.is_none());
+            (
+                "Unpublished-Cancelled",
+                &b"operation_id=3;outcome=Unpublished;cause=Cancelled;uncertain_outer=false\n"[..],
+            )
+        }
+        (true, Some(RestoreOutcome::Published(receipt))) => {
+            assert_eq!(receipt.destination.to_bytes(), destination.name.as_slice());
+            let parent = fs::metadata(&destination.parent).unwrap();
+            let root = fs::symlink_metadata(destination.parent.join("restored")).unwrap();
+            assert!(root.is_dir());
+            assert_eq!(
+                (receipt.parent.device, receipt.parent.inode),
+                (parent.dev(), parent.ino())
+            );
+            assert_eq!(
+                (receipt.root.device, receipt.root.inode),
+                (root.dev(), root.ino())
+            );
+            ("Published", &b"operation_id=3;outcome=Published\n"[..])
+        }
+        (_, outcome) => panic!("unexpected typed result on input hangup: {outcome:?}"),
+    };
+    assert_eq!(
+        marker(&control, "execute-result").unwrap().as_deref(),
+        Some(worker_result)
+    );
+    std::io::stderr()
+        .flush()
+        .expect("flush controlled-shutdown result");
+    let complete = format!(
+        "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false; outcome={outcome} destination=restored operation=3 joined=true\n"
+    );
+    publish(&control, "browser-returned", complete.as_bytes()).unwrap();
     std::process::exit(0);
 }
 
@@ -746,25 +848,40 @@ fn wait_output_screen(
     }
 }
 
-/// How the controlled stdout failure is induced once the Execute gate is held.
-enum OutputFailureTrigger {
+/// Which terminal fails once the Execute gate is held.
+enum TerminalFailureTrigger {
     /// The q key cancels the exact held Execute token through the input PTY;
     /// a subsequent changed redraw then fails through closed stdout.
     Q,
     /// No keypress: closing the output master alone makes the next periodic
     /// redraw fail, and that output failure drives cancellation and controlled
     /// shutdown by itself.
-    CloseOnly,
+    CloseOnlyOutput,
+    CloseOnlyInput,
+    InputAfterPublication,
 }
 
-fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
+fn check_active_restore_terminal_failure(trigger: TerminalFailureTrigger) {
     let source_path = fixture();
     let before_source = fingerprint(&source_path);
-    let working = Scratch::new("restore-output-failure-work");
-    let control = Scratch::new("restore-output-failure-control");
+    let working = Scratch::new("restore-terminal-failure-work");
+    let control = Scratch::new("restore-terminal-failure-control");
     let destination_parent = working.0.join("destination-parent");
     fs::create_dir(&destination_parent).unwrap();
-    publish(&control.0, "driver-config", OUTPUT_FAILURE_CONFIG).unwrap();
+    let input_hangup = matches!(
+        trigger,
+        TerminalFailureTrigger::CloseOnlyInput | TerminalFailureTrigger::InputAfterPublication
+    );
+    let (driver, config) = if input_hangup {
+        (INPUT_HANGUP_DRIVER, INPUT_HANGUP_CONFIG)
+    } else {
+        (OUTPUT_FAILURE_DRIVER, OUTPUT_FAILURE_CONFIG)
+    };
+    publish(&control.0, "driver-config", config).unwrap();
+    let hold_published = matches!(trigger, TerminalFailureTrigger::InputAfterPublication);
+    if hold_published {
+        publish(&control.0, "hold-published-result", b"hold before reply\n").unwrap();
+    }
     let size = Winsize {
         ws_row: ROWS,
         ws_col: COLS,
@@ -786,7 +903,7 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                OUTPUT_FAILURE_DRIVER,
+                driver,
                 "--ignored",
                 "--nocapture",
                 "--test-threads=1",
@@ -801,7 +918,7 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
             .stdout(Stdio::from(output_slave.try_clone().unwrap()))
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn isolated active-restore output-failure driver"),
+            .expect("spawn isolated active-restore terminal-failure driver"),
     );
     let stderr_reader = child.0.stderr.take().expect("capture child stderr");
     let stderr = BoundedStderr::default();
@@ -900,19 +1017,28 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
     assert!(marker(&control.0, "cancel-observed").unwrap().is_none());
     assert!(marker(&control.0, "execute-result").unwrap().is_none());
 
-    // Remove the output reader while keeping the input PTY live. The q key
-    // cancels the exact held Execute token; a subsequent changed redraw then
-    // fails through stdout and drives controlled terminal shutdown. The
-    // close-only variant sends no key: the next periodic redraw fails through
-    // the closed stdout and the terminal lifecycle requests cancellation and
-    // controlled shutdown by itself.
-    drop(output_master);
-    match trigger {
-        OutputFailureTrigger::Q => {
-            write(&input_master, b"q").expect("send q through live input PTY");
+    let restored = destination_parent.join("restored");
+    let published_tree = if hold_published {
+        let tree = fingerprint(&restored);
+        assert!(!tree.is_empty());
+        Some(tree)
+    } else {
+        assert!(!restored.exists());
+        None
+    };
+    let live_output = match trigger {
+        TerminalFailureTrigger::CloseOnlyInput | TerminalFailureTrigger::InputAfterPublication => {
+            drop(input_master);
+            Some(output_master)
         }
-        OutputFailureTrigger::CloseOnly => {}
-    }
+        TerminalFailureTrigger::Q | TerminalFailureTrigger::CloseOnlyOutput => {
+            drop(output_master);
+            if matches!(trigger, TerminalFailureTrigger::Q) {
+                write(&input_master, b"q").expect("send q through live input PTY");
+            }
+            None
+        }
+    };
     let deadline = Instant::now() + PHASE_TIMEOUT;
     while marker(&control.0, "cancel-observed").unwrap().is_none() {
         assert!(
@@ -935,11 +1061,18 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
     assert!(marker(&control.0, "execute-result").unwrap().is_none());
     assert!(marker(&control.0, "browser-returned").unwrap().is_none());
 
-    // Raw-mode restoration is on the independent input slave and precedes
-    // worker join, which remains blocked on the gate until this test releases it.
+    // Observe restoration before allowing the worker to return its reply.
     let deadline = Instant::now() + PHASE_TIMEOUT;
     loop {
-        if tcgetattr(&input_slave).is_ok_and(|current| current == original_termios) {
+        let restored_before_release = if let Some(master) = &live_output {
+            pump(master, &mut output_bytes, 100);
+            output_bytes
+                .windows(b"\x1b[?1049l\x1b[?25h".len())
+                .any(|bytes| bytes == b"\x1b[?1049l\x1b[?25h")
+        } else {
+            tcgetattr(&input_slave).is_ok_and(|current| current == original_termios)
+        };
+        if restored_before_release {
             break;
         }
         assert!(
@@ -949,7 +1082,7 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
         );
         assert!(
             Instant::now() < deadline,
-            "input PTY raw mode was not restored before gate release{}",
+            "terminal restoration was not observed before gate release{}",
             stderr.diagnostic()
         );
         std::thread::sleep(Duration::from_millis(5));
@@ -959,12 +1092,15 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
 
     let deadline = Instant::now() + PHASE_TIMEOUT;
     loop {
+        if let Some(master) = &live_output {
+            pump(master, &mut output_bytes, 100);
+        }
         if child.0.try_wait().unwrap().is_some() {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "controlled output-failure shutdown did not complete{}",
+            "controlled terminal-failure shutdown did not complete{}",
             stderr.diagnostic()
         );
         std::thread::sleep(Duration::from_millis(5));
@@ -973,7 +1109,7 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
         .join()
         .expect("stderr drainer thread panicked")
         .expect("read bounded child stderr");
-    let status = child.0.wait().expect("reap output-failure child");
+    let status = child.0.wait().expect("reap terminal-failure child");
     let (stderr_bytes, stderr_overflow) = stderr.snapshot();
     assert!(
         !stderr_overflow,
@@ -981,22 +1117,56 @@ fn check_active_restore_output_failure(trigger: OutputFailureTrigger) {
     );
     assert!(
         status.success(),
-        "output-failure child failed: {status}; stderr: {}",
+        "terminal-failure child failed: {status}; stderr: {}",
         String::from_utf8_lossy(&stderr_bytes)
     );
-    assert_eq!(
-        marker(&control.0, "browser-returned").unwrap().as_deref(),
-        Some(OUTPUT_FAILURE_COMPLETE)
-    );
     let stderr_text = String::from_utf8_lossy(&stderr_bytes);
-    assert!(
-        stderr_text.contains("Unpublished: cause Cancelled"),
-        "stderr fallback must report the retained cancellation result: {stderr_text}"
-    );
-    assert_eq!(tcgetattr(&input_slave).unwrap(), original_termios);
+    let returned = marker(&control.0, "browser-returned").unwrap().unwrap();
+    if input_hangup {
+        let returned = std::str::from_utf8(&returned).unwrap();
+        let outcome = if hold_published {
+            "Published"
+        } else {
+            "Unpublished-Cancelled"
+        };
+        let raw_failed = returned.contains("raw_failed=true ");
+        assert_eq!(
+            returned,
+            format!("browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false; outcome={outcome} destination=restored operation=3 joined=true\n")
+        );
+        match tcgetattr(&input_slave) {
+            Ok(current) if raw_failed => assert_ne!(current, original_termios),
+            Ok(current) => assert_eq!(current, original_termios),
+            Err(Errno::EIO) => {
+                eprintln!("post-hangup tcgetattr returned EIO; child raw_failed={raw_failed}");
+            }
+            Err(error) => panic!("unexpected post-hangup tcgetattr error: {error}"),
+        }
+    } else {
+        assert_eq!(returned, OUTPUT_FAILURE_COMPLETE);
+        assert_eq!(tcgetattr(&input_slave).unwrap(), original_termios);
+    }
     assert_eq!(fingerprint(&source_path), before_source);
-    assert!(!destination_parent.join("restored").exists());
-    assert!(fs::read_dir(&destination_parent).unwrap().next().is_none());
+    if let Some(tree) = published_tree {
+        assert!(stderr_text.contains("Published completed tree."));
+        assert!(stderr_text.contains("Destination: restored\n"));
+        assert_eq!(fingerprint(&restored), tree);
+        assert_eq!(
+            fs::read_dir(&destination_parent)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect::<Vec<_>>(),
+            [std::ffi::OsString::from("restored")]
+        );
+    } else {
+        assert!(
+            stderr_text.contains("Unpublished: cause Cancelled"),
+            "stderr fallback must report the retained cancellation result: {stderr_text}"
+        );
+        assert!(stderr_text.contains("Requested leaf: restored\n"));
+        assert!(!restored.exists());
+        assert!(fs::read_dir(&destination_parent).unwrap().next().is_none());
+    }
     assert!(fs::read_dir(&working.0)
         .unwrap()
         .all(|entry| { entry.unwrap().file_name() == "destination-parent" }));
@@ -1274,7 +1444,7 @@ fn escape_cancels_active_restore_through_test_gate_before_backend_filesystem_wor
 //# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
 #[test]
 fn q_cancels_active_restore_then_stdout_failure_shuts_down_through_split_ptys() {
-    check_active_restore_output_failure(OutputFailureTrigger::Q);
+    check_active_restore_terminal_failure(TerminalFailureTrigger::Q);
 }
 
 // Closing stdout alone, with no keypress, makes the next periodic redraw fail;
@@ -1295,7 +1465,7 @@ fn q_cancels_active_restore_then_stdout_failure_shuts_down_through_split_ptys() 
 //# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
 #[test]
 fn close_only_stdout_failure_during_active_restore_shuts_down_through_split_ptys() {
-    check_active_restore_output_failure(OutputFailureTrigger::CloseOnly);
+    check_active_restore_terminal_failure(TerminalFailureTrigger::CloseOnlyOutput);
 }
 
 // q initiates token cancellation; the changed-status redraw fails on stdout, and
@@ -1317,4 +1487,29 @@ fn close_only_stdout_failure_during_active_restore_shuts_down_through_split_ptys
 #[test]
 fn both_stdout_and_stderr_failure_during_active_restore_retains_typed_result() {
     check_active_restore_both_sinks_failure();
+}
+
+//= docs/parsing-requirements.md#restore-ui-012
+//= type=test
+//# On a controlled terminal I/O failure or shutdown during active restoration, the frontend MUST request cancellation, close or signal its worker request path, attempt terminal-state restoration, drain and join the worker without bounded-channel deadlock, retain its typed result, and attempt escaped final-result reporting through an available non-raw output sink before controlled exit.
+//= docs/parsing-requirements.md#restore-ui-014
+//= type=test
+//# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
+#[test]
+fn close_only_input_hangup_cancels_held_execute_and_reports_requested_destination() {
+    check_active_restore_terminal_failure(TerminalFailureTrigger::CloseOnlyInput);
+}
+
+//= docs/parsing-requirements.md#restore-ui-008
+//= type=test
+//# The frontend MUST preserve the backend's published, unpublished and publication-indeterminate outcome distinction, including successful-publication precedence over racing cancellation and all reported cleanup warnings or uncertainty.
+//= docs/parsing-requirements.md#restore-ui-012
+//= type=test
+//# On a controlled terminal I/O failure or shutdown during active restoration, the frontend MUST request cancellation, close or signal its worker request path, attempt terminal-state restoration, drain and join the worker without bounded-channel deadlock, retain its typed result, and attempt escaped final-result reporting through an available non-raw output sink before controlled exit.
+//= docs/parsing-requirements.md#restore-ui-014
+//= type=test
+//# Frontend restoration acceptance MUST separately record state-machine/CLI tests, native worker/result integration, real terminal interaction evidence, backend native evidence and outstanding formal controller obligations.
+#[test]
+fn close_only_input_hangup_retains_published_execute_result_pending_delivery() {
+    check_active_restore_terminal_failure(TerminalFailureTrigger::InputAfterPublication);
 }
