@@ -962,6 +962,7 @@ proofs = [
   { id = "tar-footer", requirement = "PARSE-TAR-005", path = "crates/core/src/verified/tar_footer.rs", symbol = "footer_valid", kind = "contract" },
 ]
 tests = [{ package = "duplicity-core", name = "all_official_plain_gzip_archives_scan_and_classify" }, { package = "duplicity-core", name = "complete_entry_extents_padding_and_checksum" }, { package = "duplicity-core", name = "numeric_conversion_boundaries_and_interior_padding" }, { package = "duplicity-core", name = "footer_profiles_are_explicit" }, { package = "duplicity-core", name = "malformed_and_unsupported_pax_are_not_skipped" },
+  { package = "duplicity-core", name = "ordinary_entry_admission_precedes_signature_footer_at_padded_cursor" },
   { package = "duplicity-core", name = "verified::tar_header_admission::tests::checksum_field_numeric_precedes_checksum_mismatch" },
   { package = "duplicity-core", name = "verified::tar_header_admission::tests::checksum_mismatch_precedes_header_profile" },
   { package = "duplicity-core", name = "verified::tar_header_admission::tests::header_profile_precedes_mode_numeric" },
@@ -4040,7 +4041,8 @@ proofs = [
 ]
 tests = [
   { package = "duplicity-core", name = "verified::tar_entry::metadata_charge_tests::ordinary_type_classification_preserves_prior_extent_errors" },
-  { package = "duplicity-core", name = "ordinary_payload_extent_errors_precede_unsupported_type_classification" }
+  { package = "duplicity-core", name = "ordinary_payload_extent_errors_precede_unsupported_type_classification" },
+  { package = "duplicity-core", name = "ordinary_entry_admission_precedes_signature_footer_at_padded_cursor" }
 ]
 
 [[milestone]]
@@ -4113,7 +4115,8 @@ proofs = [
 tests = [
   { package = "duplicity-core", name = "complete_entry_extents_padding_and_checksum" },
   { package = "duplicity-core", name = "footer_profiles_are_explicit" },
-  { package = "duplicity-core", name = "encrypted_record_footer_handles_one_block_and_full_record" }
+  { package = "duplicity-core", name = "encrypted_record_footer_handles_one_block_and_full_record" },
+  { package = "duplicity-core", name = "ordinary_entry_admission_precedes_signature_footer_at_padded_cursor" }
 ]
 
 [[milestone]]
