@@ -2,6 +2,29 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 6 — reader orchestration and resource-accounting assurance (issue #7)
+
+The enabled `reader-orchestration` gate proves ordered set selection, reserved
+volume scans, result admission and state commitment, and final publication.
+`normalization_view_admission` covers the additional reader volume view.
+`admit_stored_buffer` and `admit_assembly_bytes` cover stored-read preallocation
+and the retained assembly charge with live scratch. Native regressions trace
+the original catalog key and conditional identity to each selected open and
+exercise late source failures, budget errors and publication. Tar, multipart
+and state retain separate component scopes. [Controller and native call-site trace](reader-controller-assurance-plan.md)
+
+Linux assurance passed on PR #12 for commit
+`e5dc39e315febdc6b1ad80e3603e63de5028e23b`. The PR and branch-push logs report
+source SHA-256 `4fdc5b585bb929e9f414c52456baaa5e0397655dc1b67b6783c228cea22c07e9`
+and Verus counts 2,047 / 3,183 / 1,431 plus 32, all with zero errors.
+[PR run 47898756638](https://github.com/ajrudzitis/duplinaut/actions/runs/47898756638) · [Push run 47898745013](https://github.com/ajrudzitis/duplinaut/actions/runs/47898745013)
+
+The independent plan review is recorded at `8fdb14f1`. The owner reviewed
+the controller boundary at `e5dc39e` and requested the native call-site
+trace. Independent review and hosted receipts for this follow-up remain
+pending. Duvet Pages publication follows a successful post-merge `main`
+run. [Plan review](https://github.com/ajrudzitis/duplinaut/pull/12#issuecomment-7447818446) · [Owner follow-up](https://github.com/ajrudzitis/duplinaut/pull/12#issuecomment-7882257056)
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
@@ -45,7 +68,9 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] Accept the scoped `Catalog::manifests()` index projection: implementation, native reverse-listing test, Verus proof, Duvet `PARSE-CHAIN-001` trace, strict Clippy, and independent reviews pass. Full local `cargo xtask ci` passes at source SHA-256 `1b4f09883ef980a3a6a8300763e78a6f05f8bf28bb33170e1323357ab74c9c71` (Verus partitions 2,047/3,183/1,332, zero errors). Hosted Linux assurance and Duvet Pages pass in [run 42382568637](https://github.com/ajrudzitis/duplinaut/actions/runs/42382568637). Formal proof covers descriptor-position/object-index/descriptor projection; native tests cover object dereference/pointer identity. Rust iterator internals and complete reader refinement remain outside the claim. See [acceptance plan](docs/reader-manifest-object-index-acceptance.md).
 - [x] Independently review repository orchestration; test late incremental failures and cancellation.
 - [x] Test exact reader object-comparison, decoded-manifest and normalization-metadata budget boundaries.
-- [ ] Prove repository orchestration controller contracts and complete resource accounting. Scoped checked-stream size admission, window/progress/EOF decisions and failure latching, local validated-read offset commit, per-object comparison charging, unique candidate accumulation, cumulative work reservation, ordered volume and selected-set completion cursors, final publication readiness, catalog metadata charging, authentication-evidence source/object/version/policy count, byte, and certificate-slot reservations, required-volume identity matching, and selected-chain-set projection are independently accepted; iterator semantics, cancellation timing, and complete resource accounting remain open. The identity and selected-set evidence passed hosted Linux assurance and Duvet Pages in [run 42181068479](https://github.com/ajrudzitis/duplinaut/actions/runs/42181068479); local volume-identity CI source SHA-256 begins `d4d2728`.
+- [ ] Accept reader orchestration and per-dimension resource accounting. The controller proof gate is enabled, the original identity and native result paths are traced, and the preceding Linux receipts are recorded in the workstream 6 closeout above. Follow-up independent review, hosted assurance for the updated source, and post-merge Duvet Pages remain pending. The earlier identity and selected-set evidence passed hosted Linux assurance and Duvet Pages in [run 42181068479](https://github.com/ajrudzitis/duplinaut/actions/runs/42181068479).
+
+  > **Plan (workstream 6, first stage):** the finite requirement-to-production-symbol table for the four reader invariants — identity/completeness, resource admission, authenticated admission/failure atomicity, and cancellation/publication — is recorded in [`docs/reader-controller-assurance-plan.md`](reader-controller-assurance-plan.md). It maps each row's success/error postconditions, owned budget dimensions, reused proofs, native regressions, and retained trusted boundaries, and marks each row `already-proved` / `native-tested` / `deferred-with-follow-up` / `trusted-external`. The plan is documentation only; it flips no checkbox and adds no proofs.
 - [x] Implement a local read-only source with anchored identity checks; test actual files and official three-date reconstruction.
 - [x] Build read-only terminal history and snapshot browsing; exercise an official chain in a real terminal.
 - [x] Add bounded restore previews, frozen confirmation and worker-owned publication; independently review the terminal lifecycle, run 22 tests and verify a real PTY restore.

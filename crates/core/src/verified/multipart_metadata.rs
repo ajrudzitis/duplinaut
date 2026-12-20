@@ -1,7 +1,28 @@
-//! Checked preflight for multipart assembler discovery metadata.
+//! Checked preflight and byte admission for multipart assembly.
 use vstd::prelude::*;
 
 verus! {
+
+/// Return the new retained charge only if it fits with live scratch bytes.
+//= docs/parsing-requirements.md#parse-gen-005
+//= type=implementation
+//# The reader MUST enforce explicit configurable bounds on decoded bytes, entry counts, path lengths, nesting, metadata storage, reconstructed bytes, and temporary storage.
+pub fn admit_assembly_bytes(
+    used: usize,
+    added: usize,
+    scratch: usize,
+    limit: usize,
+) -> (result: Option<usize>)
+    ensures result == if used as int + added as int + scratch as int <= limit as int {
+        Some((used as int + added as int) as usize)
+    } else {
+        None
+    },
+{
+    let retained = used.checked_add(added)?;
+    let live = retained.checked_add(scratch)?;
+    if live <= limit { Some(retained) } else { None }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MultipartMetadataReservation {
@@ -67,7 +88,17 @@ pub fn reserve_multipart_metadata(
 
 #[cfg(test)]
 mod tests {
-    use super::{reserve_multipart_metadata, MultipartMetadataReservation};
+    use super::{admit_assembly_bytes, reserve_multipart_metadata, MultipartMetadataReservation};
+
+    #[test]
+    fn assembly_byte_admission_checks_exact_live_limit_and_overflow() {
+        assert_eq!(admit_assembly_bytes(3, 5, 2, 10), Some(8));
+        assert_eq!(admit_assembly_bytes(3, 5, 2, 9), None);
+        assert_eq!(admit_assembly_bytes(3, 5, 0, 8), Some(8));
+        assert_eq!(admit_assembly_bytes(3, 5, 0, 7), None);
+        assert_eq!(admit_assembly_bytes(usize::MAX, 1, 0, usize::MAX), None);
+        assert_eq!(admit_assembly_bytes(usize::MAX, 0, 1, usize::MAX), None);
+    }
 
     #[test]
     //= docs/parsing-requirements.md#parse-gen-005
