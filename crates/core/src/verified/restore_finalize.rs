@@ -135,10 +135,10 @@ pub(crate) fn advance_finalization_cursor(
 }
 
 pub(crate) fn start_finalization(node_count: usize) -> (cursor: FinalizationCursor)
-    ensures cursor == FinalizationCursor::Nodes {
+    ensures cursor == (FinalizationCursor::Nodes {
         next_index: node_count,
         pending_directory: None,
-    },
+    }),
 {
     FinalizationCursor::Nodes { next_index: node_count, pending_directory: None }
 }
