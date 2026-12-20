@@ -1088,34 +1088,53 @@ tests = [
 [[milestone]]
 id = "restore-ui-controller"
 gate = true
-requirements = ["RESTORE-UI-006", "RESTORE-UI-007"]
+requirements = ["RESTORE-UI-004", "RESTORE-UI-006", "RESTORE-UI-007", "RESTORE-UI-009", "RESTORE-UI-010"]
 specified = true
 implemented = true
 proved = true
 tested = true
 reviewed = true
 proof_required = true
-# Slice 5 first increment: worker-dispatch bookkeeping only. The total contracts
-# prove strict successful-ID growth, single-active admission and matching-only
-# reply retirement; Worker::send/poll call these transitions. Capacity-one mpsc
-# queues, delivery, spawn and JoinHandle remain trusted std boundaries.
+# Slice 5 helper contracts: worker dispatch, bounded acknowledgment and retry.
+# Flags retain their existing helper-scoped meaning, not full slice closure.
+# Dispatch proves successful-ID growth, single-active admission and matching-only
+# reply retirement. Acknowledgment proves exact ASCII readiness, bounded editing,
+# clearing and one-shot consumption; retry admits only definite Unpublished.
+# Production Worker and TUI acknowledgment/retry adapters call these transitions.
+# UI-010 attendance covers outcome classification only, not rendering/escaping.
 # Still open: frozen snapshot/roots/destination/summary retention (UI-006),
 # cancellation-token/running/cancellation-requested controller refinement
-# (UI-007), acknowledgment disarming and exact restore+Enter execution (UI-004),
-# backend/profile rejection (UI-005), typed outcomes (UI-008), definite-only
-# retry admission (UI-009), cancel-close-drain-join/result retention (UI-012),
-# escaped identities (UI-010), metadata bounds/ownership (UI-011), read-only
-# source/secret protection (UI-013), and full frontend acceptance evidence
-# (UI-014). Terminal/key/channel delivery stays trusted.
+# (UI-007), browser snapshot/roots/destination-change disarming and exact
+# restore+Enter -> Command::Execute composition (UI-004), backend/profile
+# rejection (UI-005), typed outcomes (UI-008), unavailable-result lockout and
+# broader retry/recovery composition (UI-009), cancel-close-drain-join/result
+# retention (UI-012), escaped identities (UI-010), metadata bounds/ownership
+# (UI-011), read-only source/secret protection (UI-013), and full frontend
+# acceptance evidence (UI-014). These remain native-tested, not proved here.
+# Terminal/key/channel delivery, spawn and JoinHandle remain trusted boundaries.
 implementations = [
   { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin" },
   { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply" },
   { path = "crates/tui/src/worker.rs", symbol = "send" },
-  { path = "crates/tui/src/worker.rs", symbol = "poll" }
+  { path = "crates/tui/src/worker.rs", symbol = "poll" },
+  { path = "crates/core/src/verified/frontend_ack.rs", symbol = "take_confirmation" },
+  { path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_allowed" },
+  { path = "crates/tui/src/restore_flow.rs", symbol = "take_confirmation" },
+  { path = "crates/tui/src/restore_flow.rs", symbol = "retry_allowed" },
+  { path = "crates/tui/src/browser.rs", symbol = "take_confirmation" }
 ]
 proofs = [
   { id = "frontend-dispatch-begin", requirement = "RESTORE-UI-006", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin", kind = "contract" },
-  { id = "frontend-dispatch-reply", requirement = "RESTORE-UI-007", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply", kind = "contract" }
+  { id = "frontend-dispatch-reply", requirement = "RESTORE-UI-007", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply", kind = "contract" },
+  { id = "frontend-retry-policy", requirement = "RESTORE-UI-009", path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_allowed", kind = "contract" },
+  { id = "frontend-acknowledgment", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "take_confirmation", kind = "contract" },
+  { id = "frontend-acknowledgment-new", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "new", kind = "contract" },
+  { id = "frontend-acknowledgment-clear", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "clear", kind = "contract" },
+  { id = "frontend-acknowledgment-arm", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "arm", kind = "contract" },
+  { id = "frontend-acknowledgment-input", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "input", kind = "contract" },
+  { id = "frontend-acknowledgment-backspace", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "backspace", kind = "contract" },
+  { id = "frontend-acknowledgment-ready", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "ready", kind = "contract" },
+  { id = "frontend-acknowledgment-no-refire", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_ack.rs", symbol = "confirmation_cannot_refire", kind = "lemma" }
 ]
 tests = [
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_idle_sets_active_and_last" },
@@ -1124,7 +1143,15 @@ tests = [
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::matching_reply_clears_active_and_preserves_last" },
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::stale_reply_leaves_active_and_last_unchanged" },
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::sequential_begin_reply_round_trip" },
-  { package = "duplicity-tui", name = "worker::tests::stale_ids_do_not_clear_current_operation_and_panics_are_unavailable" }
+  { package = "duplicity-tui", name = "worker::tests::stale_ids_do_not_clear_current_operation_and_panics_are_unavailable" },
+  { package = "duplicity-core", name = "verified::frontend_retry::tests::retry_allowed_only_for_definite_unpublished" },
+  { package = "duplicity-core", name = "verified::frontend_retry::tests::published_indeterminate_and_uncertain_forbid_retry" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::ready_requires_exact_ascii_word" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::overflow_is_ignored" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::backspace_edits_only_armed_nonempty_text" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::clear_disarms_and_empties" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::confirmation_fires_once_until_rearmed" },
+  { package = "duplicity-core", name = "verified::frontend_ack::tests::confirmation_without_armed_exact_word_does_not_fire" }
 ]
 
 [[milestone]]

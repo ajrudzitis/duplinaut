@@ -26,7 +26,7 @@ pub mod manifest;
 mod name_dispatch;
 pub mod names;
 pub mod signature;
-mod verified;
+pub mod verified;
 pub use verified::frontend_dispatch::FrontendDispatch;
 
 pub mod envelope;

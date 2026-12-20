@@ -297,7 +297,16 @@ pub fn execute(
 }
 #[cfg(target_os = "linux")]
 pub fn retry_allowed(outcome: &duplicity_core::restore_linux::RestoreOutcome) -> bool {
-    matches!(outcome,duplicity_core::restore_linux::RestoreOutcome::Unpublished(e)if e.uncertain_outer.is_none())
+    use duplicity_core::restore_linux::RestoreOutcome;
+    use duplicity_core::verified::frontend_retry::{self, RestoreOutcomeKind, UnpublishedKind};
+    let kind = match outcome {
+        RestoreOutcome::Published(_) => RestoreOutcomeKind::Published,
+        RestoreOutcome::Unpublished(e) => RestoreOutcomeKind::Unpublished(UnpublishedKind {
+            uncertain_outer: e.uncertain_outer.is_some(),
+        }),
+        RestoreOutcome::PublicationIndeterminate(_) => RestoreOutcomeKind::PublicationIndeterminate,
+    };
+    frontend_retry::retry_allowed(kind)
 }
 //= docs/parsing-requirements.md#restore-ui-007
 //= type=implementation
@@ -401,7 +410,6 @@ fn diagnostics_with_limit_and_request(
     Ok(text.finish())
 }
 /// Dedicated fixed-word acknowledgment; the browser owns event draining/rendering.
-#[derive(Default)]
 //= docs/parsing-requirements.md#restore-ui-004
 //= type=implementation
 //# The frontend MUST start at most one restoration operation only when its displayed successful `r` preview receives the exact ASCII acknowledgment `restore` followed by Enter, and MUST clear that acknowledgment and disarm confirmation when its snapshot, roots or destination changes or the user leaves that preview.
@@ -409,30 +417,43 @@ fn diagnostics_with_limit_and_request(
 //= type=implementation
 //# The frontend MUST execute restoration through the adopted native `restore` API with its reviewed limits and profile policy, without implementing its own path extraction, destination replacement, staging cleanup or filesystem eligibility fallback.
 pub struct Acknowledgment {
-    word: [u8; 7],
-    len: usize,
-    pub armed: bool,
+    state: duplicity_core::verified::frontend_ack::Acknowledgment,
+}
+impl Default for Acknowledgment {
+    fn default() -> Self {
+        Self {
+            state: duplicity_core::verified::frontend_ack::Acknowledgment::new(),
+        }
+    }
 }
 impl Acknowledgment {
+    pub fn armed(&self) -> bool {
+        self.state.armed
+    }
+    pub fn arm(&mut self) {
+        self.state = self.state.arm();
+    }
     pub fn clear(&mut self) {
-        *self = Self::default();
+        self.state = self.state.clear();
     }
     pub fn input(&mut self, c: char) {
-        if self.armed && c.is_ascii() && self.len < 7 {
-            self.word[self.len] = c as u8;
-            self.len += 1;
+        if c.is_ascii() {
+            self.state = self.state.input(c as u8);
         }
     }
     pub fn backspace(&mut self) {
-        if self.armed {
-            self.len = self.len.saturating_sub(1);
-        }
+        self.state = self.state.backspace();
     }
     pub fn ready(&self) -> bool {
-        self.armed && self.word[..self.len] == *b"restore"
+        self.state.ready()
+    }
+    pub fn take_confirmation(&mut self) -> bool {
+        let (state, confirmed) = self.state.take_confirmation();
+        self.state = state;
+        confirmed
     }
     pub fn text(&self) -> &str {
-        std::str::from_utf8(&self.word[..self.len]).expect("ASCII acknowledgment")
+        std::str::from_utf8(&self.state.text[..self.state.len]).expect("ASCII acknowledgment")
     }
 }
 #[cfg(test)]
@@ -455,7 +476,7 @@ mod tests {
             a.input(c);
         }
         assert!(!a.ready());
-        a.armed = true;
+        a.arm();
         a.input('é');
         assert_eq!(a.text(), "");
         for c in "restore".chars() {
@@ -467,7 +488,7 @@ mod tests {
         a.backspace();
         assert!(!a.ready());
         a.clear();
-        assert!(!a.armed);
+        assert!(!a.armed());
         assert_eq!(a.text(), "");
         for c in "rrrrrrr".chars() {
             a.input(c);
@@ -643,13 +664,13 @@ pub fn drain_pending(
 ) -> std::io::Result<()> {
     for _ in 0..64 {
         if !poll()? {
-            ack.armed = true;
+            ack.arm();
             return Ok(());
         }
         consume()?;
     }
     if !poll()? {
-        ack.armed = true;
+        ack.arm();
     }
     Ok(())
 }
@@ -679,7 +700,7 @@ mod lifecycle_tests {
             },
         )
         .unwrap();
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert_eq!(remaining.get(), 1);
         drain_pending(
             &mut ack,
@@ -690,14 +711,14 @@ mod lifecycle_tests {
             },
         )
         .unwrap();
-        assert!(ack.armed);
+        assert!(ack.armed());
         assert!(!ack.ready());
         for _ in 0..7 {
             ack.input('r');
         }
         assert!(!ack.ready());
         ack.clear();
-        ack.armed = true;
+        ack.arm();
         assert!(!ack.ready());
     }
     #[cfg(target_os = "linux")]

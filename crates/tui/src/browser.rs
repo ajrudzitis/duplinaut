@@ -112,12 +112,7 @@ fn escaped_prompt_path(input: &str, limit: usize) -> String {
     }
 }
 fn take_confirmation(ack: &mut Acknowledgment, code: KeyCode) -> bool {
-    if code == KeyCode::Enter && ack.ready() {
-        ack.clear();
-        true
-    } else {
-        false
-    }
+    code == KeyCode::Enter && ack.ready() && ack.take_confirmation()
 }
 fn active_key_transition(
     code: KeyCode,
@@ -359,7 +354,7 @@ mod key_event_tests {
     //# The frontend MUST start at most one restoration operation only when its displayed successful `r` preview receives the exact ASCII acknowledgment `restore` followed by Enter, and MUST clear that acknowledgment and disarm confirmation when its snapshot, roots or destination changes or the user leaves that preview.
     fn only_press_events_change_and_confirm_restore_acknowledgment() {
         let mut ack = Acknowledgment::default();
-        ack.armed = true;
+        ack.arm();
 
         for kind in [KeyEventKind::Repeat, KeyEventKind::Release] {
             assert_eq!(pressed_key(event(KeyCode::Char('r'), kind)), None);
@@ -380,7 +375,7 @@ mod key_event_tests {
         let enter = pressed_key(event(KeyCode::Enter, KeyEventKind::Press)).unwrap();
         assert!(take_confirmation(&mut ack, enter));
         assert_eq!(ack.text(), "");
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert!(!take_confirmation(&mut ack, enter));
     }
 }
@@ -634,7 +629,7 @@ pub fn run_configured(
                         format!(
                             "{status}\nAcknowledgment [{}] {}\nType restore then Enter | Up/Down scroll | Esc abandons",
                             display::bytes(ack.text().as_bytes()),
-                            if ack.armed { "ready" } else { "unarmed" }
+                            if ack.armed() { "ready" } else { "unarmed" }
                         )
                     } else {
                         format!(
@@ -650,7 +645,7 @@ pub fn run_configured(
                 })?;
                 // The concrete preview and empty field have rendered. Bounded drain never
                 // arms while terminal input remains buffered, including across iterations.
-                if preview.is_some() && !ack.armed {
+                if preview.is_some() && !ack.armed() {
                     crate::restore_flow::drain_pending(
                         &mut ack,
                         || event::poll(Duration::ZERO),
@@ -659,7 +654,7 @@ pub fn run_configured(
                             Ok(())
                         },
                     )?;
-                    if ack.armed {
+                    if ack.armed() {
                         status = "Type the exact ASCII word restore, then Enter.".into();
                     }
                     continue;
@@ -1143,7 +1138,7 @@ mod tests {
         assert!(installed_snapshot.is_none());
         assert!(preview.is_none());
         assert!(ack.text().is_empty());
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert!(!scan_confirm);
         assert_eq!(status, "Reading with replacement credentials");
     }
@@ -1197,7 +1192,7 @@ mod tests {
         let mut preview = None;
         let mut offset = 12;
         let mut ack = Acknowledgment::default();
-        ack.armed = true;
+        ack.arm();
         for character in "rest".chars() {
             ack.input(character);
         }
@@ -1229,7 +1224,7 @@ mod tests {
         assert_eq!(offset, 12);
         assert_eq!(ack.text(), "rest");
         assert!(
-            ack.armed,
+            ack.armed(),
             "stale reply preserves the current acknowledgment"
         );
         assert!(!abandoning);
@@ -1259,7 +1254,7 @@ mod tests {
         assert!(preview.is_none());
         assert_eq!(ack.text(), "");
         assert!(
-            !ack.armed,
+            !ack.armed(),
             "matching preview failure clears and disarms ack"
         );
         assert_eq!(status, "Executable preview failed; no restore is armed.");
@@ -1280,7 +1275,7 @@ mod tests {
         assert!(preview.is_none());
         assert_eq!(status, "Executable preview failed; no restore is armed.");
         assert_eq!(ack.text(), "");
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert!(matches!(
             command_rx.try_recv(),
             Err(mpsc::TryRecvError::Disconnected)
@@ -1444,7 +1439,7 @@ mod tests {
             assert!(abandoning);
             assert!(preview.is_none());
             assert_eq!(ack.text(), "");
-            assert!(!ack.armed);
+            assert!(!ack.armed());
             assert_eq!(
                 status,
                 "Cancellation requested; waiting for operation outcome. q after the result exits."
@@ -1477,7 +1472,7 @@ mod tests {
             assert!(abandoning);
             assert!(preview.is_none());
             assert_eq!(ack.text(), "");
-            assert!(!ack.armed);
+            assert!(!ack.armed());
             assert_eq!(
                 status,
                 "Cancellation requested; waiting for operation outcome. q after the result exits."
@@ -1510,7 +1505,7 @@ mod tests {
                 "late success is discarded after abandonment"
             );
             assert_eq!(ack.text(), "");
-            assert!(!ack.armed);
+            assert!(!ack.armed());
             assert_eq!(status, "Preview abandoned; nothing staged.");
 
             let enter_event = Event::Key(KeyEvent::new_with_kind(
@@ -1867,7 +1862,7 @@ mod tests {
         let mut preview = None;
         let mut abandoning = false;
         let mut ack = Acknowledgment::default();
-        ack.armed = true;
+        ack.arm();
         for character in "restore".chars() {
             ack.input(character);
         }
@@ -1906,7 +1901,7 @@ mod tests {
             "prior result document is cleared for new preview"
         );
         assert_eq!(ack.text(), "");
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert!(
             old_cancel.is_cancelled(),
             "old operation token remains cancelled"
@@ -1999,7 +1994,7 @@ mod tests {
         assert!(!scan_confirm);
         assert!(preview.is_some());
         assert_eq!(ack.text(), "");
-        assert!(!ack.armed);
+        assert!(!ack.armed());
         assert_eq!(offset, 0);
         assert!(status.contains("empty acknowledgment field"));
 
