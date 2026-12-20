@@ -2,6 +2,25 @@
 
 Native deterministic format parsing and reconstruction. Delta decoding/application has independently reviewed semantic contracts checked by Verus with `--no-cheating`: 535 obligations pass in focused verification. The whole reader verification gate remains incomplete.
 
+Reader-side compatibility dispositions (full-chain vs. parser/chain/delta
+observations vs. probe-only vs. unsupported) are recorded in the
+[release compatibility contract](../../docs/capabilities.md#release-compatibility-contract-v10).
+The "Official compatibility tests" column below lists passing native tests; it
+does not by itself claim full-chain snapshot reconstruction for the historical
+producer profiles, which remain `native_reader_verified: false` in the fixture
+index.
+
+The contract's full-chain three-date oracle tests, five positive single-object
+probes, and mixed-envelope rejection regressions are re-run hosted on
+`ubuntu-24.04` in [run 47707125908](https://github.com/ajrudzitis/duplinaut/actions/runs/47707125908)
+job [`146264128680`](https://github.com/ajrudzitis/duplinaut/actions/runs/47707125908/job/146264128680)
+at tested source SHA `0de8f6a512ba51083ea33999cc4e203021ba6f3a`; Duvet Pages
+publication is main-only and remains post-merge. The SED (tag 9), SEIPDv2
+(tag 18 version 2), and GnuPG AEAD (tag 20) rejections are pinned by
+`unauthenticated_sed_seipdv2_and_gnupg_aead_are_rejected_as_unsupported`
+(`crates/core/src/openpgp/adversarial_tests.rs`), which asserts the concrete
+`CryptoError::Unsupported` diagnostic.
+
 | Component | Specification review | Implementation | Proof | Official compatibility tests | Independent acceptance |
 | --- | --- | --- | --- | --- | --- |
 | Delta decoder and application | Reviewed grammar and bounds | Implemented; 16 native tests pass | Focused verification: 535 obligations, zero errors | Official 0.8.23, 2.1.3, 3.0.7 and 3.2.1 payloads pass, including multipart | Scoped component accepted by fresh full CI |

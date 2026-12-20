@@ -2,6 +2,43 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 2 — bounded compatibility contract
+
+Published [release compatibility contract v1.0](capabilities.md#release-compatibility-contract-v10)
+([issue #3](https://github.com/ajrudzitis/duplinaut/issues/3)):
+
+- Declared release-contract version: **1.0**.
+- Tested source SHA: `0de8f6a512ba51083ea33999cc4e203021ba6f3a` (hosted Linux
+  assurance in [run 47707125908](https://github.com/ajrudzitis/duplinaut/actions/runs/47707125908)
+  job [`146264128680`](https://github.com/ajrudzitis/duplinaut/actions/runs/47707125908/job/146264128680),
+  target `ubuntu-24.04`).
+- Target/toolchain: Rust `1.98.0`, macOS local assurance; hosted Linux assurance
+  (run 47707125908 job 146264128680). Duvet Pages publication is main-only and
+  remains post-merge.
+- Dispositions: 3.0.7 plain/symmetric/public-key/signed full chains **supported**
+  (all three dates; re-run at the tested source SHA in run 47707125908; the
+  earlier full-chain run 41835819167 tested the earlier commit `2535497` and
+  predates this baseline); historical 0.8.23/2.1.3/3.2.1 corpora
+  **parser/chain/delta observations** with full-chain reconstruction
+  **unsupported/untested**; AES-128/AES-192/RSA-2048/signing-subkey/expired-signer
+  fixtures **probe-only**; CMS/PKCS#7, SED, SEIPDv2, GnuPG AEAD, and unlisted
+  algorithms **unsupported/untested** with public error categories and
+  representative regressions.
+- Independent review and a dedicated hosted contract run are **complete**: the
+  reviewed contract maps the three-date oracle tests, five positive
+  single-object probes, and mixed-envelope rejection regressions to their
+  fixtures and to run 47707125908 job 146264128680. The SED (tag 9), SEIPDv2
+  (tag 18 version 2), and GnuPG AEAD (tag 20) rejections are pinned by
+  `unauthenticated_sed_seipdv2_and_gnupg_aead_are_rejected_as_unsupported`
+  (`crates/core/src/openpgp/adversarial_tests.rs`), which asserts the concrete
+  `CryptoError::Unsupported` diagnostic.
+
+This is a documentation contract based on the existing fixture inventory and
+tests; it adds no fixtures or proofs, does not change
+[the assurance ledger](assurance.toml) or the Duvet snapshot, and pins the
+SED/SEIPDv2/GnuPG AEAD rejections with a single native adapter regression
+(`crates/core/src/openpgp/adversarial_tests.rs`).
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.

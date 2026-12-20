@@ -1,5 +1,12 @@
 # Specification and assurance progress
 
+The [release compatibility contract](capabilities.md#release-compatibility-contract-v10)
+records the versioned producer/profile support table (full-chain vs.
+parser/chain/delta observations vs. probe-only vs. unsupported), mapped to exact
+fixtures, tests, and evidence receipts. The requirement ledger and acceptance
+records below supply the normative rules and per-checkpoint evidence behind that
+table.
+
 [Parsing requirements](parsing-requirements.md) is the canonical normative document. Its immutable heading IDs are Duvet targets; reference provenance distinguishes public format documentation, official-source fallback, and reader policy. It was drafted and independently reviewed before implementation. Unresolved format questions remain implementation holds.
 
 ## Specification tasks

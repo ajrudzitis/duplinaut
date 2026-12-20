@@ -202,6 +202,15 @@ The exact invoked argv is in fixture provenance. `--volsize 1`, `--current-time`
 
 ## Compatibility matrix
 
+The matrix below records **producer-side** source/official-restore checks: a row
+here means the official duplicity executable produced and restored the corpus,
+not that this reader reconstructs it. Reader-side dispositions live in the
+[release compatibility contract](../../docs/capabilities.md#release-compatibility-contract-v10):
+only the 3.0.7 plain/symmetric/public-key/signed full chains are **supported**
+for reconstruction; the historical 0.8.23/2.1.3/3.2.1 corpora are
+**parser/chain/delta observations** (full-chain **unsupported/untested**), and
+the one-object crypto fixtures are **probe-only**.
+
 | Producer | Actual status | Invocation/profile |
 | --- | --- | --- |
 | 0.8.23 | Nine snapshots passed source/official restore checks | Small plain standard, `--short-filenames`, and `--old-filenames --time-separator=_` chains |
