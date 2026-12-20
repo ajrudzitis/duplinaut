@@ -14,7 +14,7 @@ use crate::tar::{
 };
 use crate::verified::multipart_empty_volume::{admit_empty_volume, EmptyVolumeStateView};
 use crate::verified::multipart_finish::{finish_gate, FinishGate};
-use crate::verified::multipart_metadata::reserve_multipart_metadata;
+use crate::verified::multipart_metadata::{admit_assembly_bytes, reserve_multipart_metadata};
 use crate::verified::multipart_representation::admit_representation;
 use crate::verified::openpgp_admission::{
     AuthenticatedPermit, OpenPgpAdmission, TarValidatedPermit,
@@ -478,14 +478,15 @@ impl<'a> MultipartAssembler<'a> {
             let scratch = path_capacity_charge(entry.name.len(), component_bound)?
                 .checked_mul(6)
                 .ok_or(AssemblyError::Limit)?;
-            self.scratch_bytes = self.scratch_bytes.max(scratch);
-            if self
-                .metadata_bytes
-                .checked_add(self.scratch_bytes)
-                .is_none_or(|n| n > self.limits.max_metadata_bytes)
-            {
-                return Err(AssemblyError::Limit);
-            }
+            let scratch = self.scratch_bytes.max(scratch);
+            admit_assembly_bytes(
+                self.metadata_bytes,
+                0,
+                scratch,
+                self.limits.max_metadata_bytes,
+            )
+            .ok_or(AssemblyError::Limit)?;
+            self.scratch_bytes = scratch;
             let classified = entry
                 .classify(
                     ArchiveKind::Data,
@@ -606,14 +607,13 @@ impl<'a> MultipartAssembler<'a> {
         Ok(self.admission.tar_validated(authenticated))
     }
     fn charge_metadata(&mut self, amount: usize) -> Result<(), AssemblyError> {
-        self.metadata_bytes = self
-            .metadata_bytes
-            .checked_add(amount)
-            .filter(|n| {
-                n.checked_add(self.scratch_bytes)
-                    .is_some_and(|total| total <= self.limits.max_metadata_bytes)
-            })
-            .ok_or(AssemblyError::Limit)?;
+        self.metadata_bytes = admit_assembly_bytes(
+            self.metadata_bytes,
+            amount,
+            self.scratch_bytes,
+            self.limits.max_metadata_bytes,
+        )
+        .ok_or(AssemblyError::Limit)?;
         Ok(())
     }
     fn append_payload(
@@ -621,11 +621,13 @@ impl<'a> MultipartAssembler<'a> {
         entry: &mut LogicalEntry,
         bytes: &[u8],
     ) -> Result<(), AssemblyError> {
-        self.payload_bytes = self
-            .payload_bytes
-            .checked_add(bytes.len())
-            .filter(|n| *n <= self.limits.max_payload_bytes)
-            .ok_or(AssemblyError::Limit)?;
+        self.payload_bytes = admit_assembly_bytes(
+            self.payload_bytes,
+            bytes.len(),
+            0,
+            self.limits.max_payload_bytes,
+        )
+        .ok_or(AssemblyError::Limit)?;
         entry
             .payload
             .try_reserve_exact(bytes.len())

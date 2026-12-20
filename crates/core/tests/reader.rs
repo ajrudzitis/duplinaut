@@ -7,17 +7,27 @@ use duplicity_core::source::{
     Cancellation, ObjectIdentity, ObjectSource, SourceError, SourceLimits, StoredObject,
 };
 use sha2::Digest;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, ErrorKind, Read};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 struct Source {
     objects: Vec<(StoredObject, Vec<u8>)>,
     mode: usize,
+    late_fault: Option<(&'static str, ReadFault)>,
     opens: AtomicUsize,
     opened_keys: Mutex<Vec<String>>,
     triggered_cancel_key: Mutex<Option<String>>,
 }
+
+#[derive(Clone, Copy)]
+enum ReadFault {
+    Changed,
+    Missing,
+    Short,
+    Excess,
+}
+
 impl Source {
     fn official() -> Self {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -25,6 +35,7 @@ impl Source {
         let mut source = Self {
             objects: Vec::new(),
             mode: 0,
+            late_fault: None,
             opens: AtomicUsize::new(0),
             opened_keys: Mutex::new(Vec::new()),
             triggered_cancel_key: Mutex::new(None),
@@ -44,7 +55,7 @@ impl Source {
                 key: key.into(),
                 size: bytes.len() as u64,
                 identity: ObjectIdentity {
-                    version_id: Some("v1".into()),
+                    version_id: Some(format!("version:{key}")),
                     etag: Some(format!("{:x}", sha2::Sha256::digest(&bytes))),
                 },
             },
@@ -82,19 +93,30 @@ impl ObjectSource for Source {
             .iter()
             .find(|(expected, _)| expected.key == object.key)
             .ok_or(SourceError::Missing)?;
-        if expected != object || self.mode == 1 {
+        assert_eq!(
+            expected, object,
+            "conditional open requires the catalog object"
+        );
+        if self.mode == 1 {
             return Err(SourceError::Changed);
         }
-        if self.mode == 5
-            && object.key == "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.manifest"
-        {
-            return Err(SourceError::Changed);
-        }
-        if self.mode == 9
-            && object.key
-                == "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.vol1.difftar.gz"
-        {
-            return Err(SourceError::Changed);
+        // The conditional open has accepted the original full key, size,
+        // version ID and ETag before injecting the selected backend outcome.
+        if let Some((key, fault)) = self.late_fault {
+            if object.key == key {
+                return match fault {
+                    ReadFault::Changed => Err(SourceError::Changed),
+                    ReadFault::Missing => Err(SourceError::Missing),
+                    ReadFault::Short => {
+                        Ok(Box::new(Cursor::new(bytes[..bytes.len() - 1].to_vec())))
+                    }
+                    ReadFault::Excess => {
+                        let mut bytes = bytes.clone();
+                        bytes.push(0);
+                        Ok(Box::new(Cursor::new(bytes)))
+                    }
+                };
+            }
         }
         if self.mode == 6 && object.key.contains(".to.20231116T221320Z.") {
             cancel.cancel();
@@ -518,43 +540,16 @@ fn original_official_local_objects_reconstruct_all_three_dates_and_restore_plans
 //# The reader MUST detect changes to an object identity between discovery and use whenever the source provides version or conditional-read metadata.
 #[test]
 fn identity_cancellation_and_exact_body_failures_publish_no_snapshot() {
-    const EXPECTED_LATE_CHANGED_OPENS: [&str; 8] = [
-        "backup/duplicity-full.20231114T221320Z.manifest",
-        "backup/duplicity-full.20231114T221320Z.vol1.difftar.gz",
-        "backup/duplicity-full.20231114T221320Z.vol2.difftar.gz",
-        "backup/duplicity-full.20231114T221320Z.vol3.difftar.gz",
-        "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.manifest",
-        "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.vol1.difftar.gz",
-        "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.vol2.difftar.gz",
-        "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.manifest",
-    ];
-    let expected_late_changed_opens = EXPECTED_LATE_CHANGED_OPENS.map(str::to_owned);
-    for mode in [5, 6] {
-        let mut source = Source::official();
-        source.mode = mode;
-        let catalog = discover(&source);
-        let cancel = Cancellation::default();
-        let result = catalog.read_snapshot(anchor(&catalog), Timestamp(1700172800), &cancel);
-        if mode == 5 {
-            assert!(matches!(
-                result,
-                Err(ReaderError::Source(SourceError::Changed))
-            ));
-            assert!(!cancel.is_cancelled());
-            assert_eq!(
-                source.opened_keys.lock().unwrap().as_slice(),
-                expected_late_changed_opens.as_slice()
-            );
-            assert_eq!(source.opens.load(Ordering::SeqCst), 8);
-        } else {
-            assert!(matches!(
-                result,
-                Err(ReaderError::Source(SourceError::Cancelled))
-            ));
-            assert!(cancel.is_cancelled());
-            assert!(source.opens.load(Ordering::SeqCst) > 3);
-        }
-    }
+    let mut source = Source::official();
+    source.mode = 6;
+    let catalog = discover(&source);
+    let cancel = Cancellation::default();
+    assert!(matches!(
+        catalog.read_snapshot(anchor(&catalog), Timestamp(1700172800), &cancel),
+        Err(ReaderError::Source(SourceError::Cancelled))
+    ));
+    assert!(cancel.is_cancelled());
+    assert!(source.opens.load(Ordering::SeqCst) > 3);
     for mode in 1..=4 {
         let mut source = Source::official();
         source.mode = mode;
@@ -573,10 +568,17 @@ fn identity_cancellation_and_exact_body_failures_publish_no_snapshot() {
                 result,
                 Err(ReaderError::Source(SourceError::Cancelled))
             )),
-            _ => assert!(matches!(
+            3 => assert!(matches!(
                 result,
-                Err(ReaderError::Source(SourceError::Io(_)))
+                Err(ReaderError::Source(SourceError::Io(error)))
+                    if error.kind() == ErrorKind::InvalidData
             )),
+            4 => assert!(matches!(
+                result,
+                Err(ReaderError::Source(SourceError::Io(error)))
+                    if error.kind() == ErrorKind::UnexpectedEof
+            )),
+            _ => unreachable!(),
         }
     }
     let source = Source::official();
@@ -604,6 +606,48 @@ fn identity_cancellation_and_exact_body_failures_publish_no_snapshot() {
 //# The reader MUST detect changes to an object identity between discovery and use whenever the source provides version or conditional-read metadata.
 #[test]
 fn official_reader_late_final_incremental_volume_change_returns_no_snapshot() {
+    assert!(matches!(
+        read_with_late_fault(LATE_VOLUME, ReadFault::Changed),
+        ReaderError::Source(SourceError::Changed)
+    ));
+}
+
+//= docs/parsing-requirements.md#parse-source-001
+//= type=test
+//# The reader MUST detect changes to an object identity between discovery and use whenever the source provides version or conditional-read metadata.
+#[test]
+fn official_reader_late_final_incremental_manifest_change_returns_no_snapshot() {
+    assert!(matches!(
+        read_with_late_fault(LATE_MANIFEST, ReadFault::Changed),
+        ReaderError::Source(SourceError::Changed)
+    ));
+}
+
+#[test]
+fn official_reader_late_required_object_missing_or_inexact_returns_no_snapshot() {
+    for key in [LATE_MANIFEST, LATE_VOLUME] {
+        assert!(matches!(
+            read_with_late_fault(key, ReadFault::Missing),
+            ReaderError::Source(SourceError::Missing)
+        ));
+        assert!(matches!(
+            read_with_late_fault(key, ReadFault::Short),
+            ReaderError::Source(SourceError::Io(error))
+                if error.kind() == ErrorKind::UnexpectedEof
+        ));
+        assert!(matches!(
+            read_with_late_fault(key, ReadFault::Excess),
+            ReaderError::Source(SourceError::Io(error))
+                if error.kind() == ErrorKind::InvalidData
+        ));
+    }
+}
+
+const LATE_MANIFEST: &str = "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.manifest";
+const LATE_VOLUME: &str =
+    "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.vol1.difftar.gz";
+
+fn read_with_late_fault(key: &'static str, fault: ReadFault) -> ReaderError {
     const EXPECTED_OPENS: [&str; 9] = [
         "backup/duplicity-full.20231114T221320Z.manifest",
         "backup/duplicity-full.20231114T221320Z.vol1.difftar.gz",
@@ -612,27 +656,26 @@ fn official_reader_late_final_incremental_volume_change_returns_no_snapshot() {
         "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.manifest",
         "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.vol1.difftar.gz",
         "backup/duplicity-inc.20231114T221320Z.to.20231115T221320Z.vol2.difftar.gz",
-        "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.manifest",
-        "backup/duplicity-inc.20231115T221320Z.to.20231116T221320Z.vol1.difftar.gz",
+        LATE_MANIFEST,
+        LATE_VOLUME,
     ];
-    let expected_opens = EXPECTED_OPENS.map(str::to_owned);
     let mut source = Source::official();
-    source.mode = 9;
+    source.late_fault = Some((key, fault));
     let catalog = discover(&source);
+    assert_source_open_log(&source, &[]);
     let cancel = Cancellation::default();
 
     let result = catalog.read_snapshot(anchor(&catalog), Timestamp(1700172800), &cancel);
 
-    assert!(matches!(
-        result,
-        Err(ReaderError::Source(SourceError::Changed))
-    ));
     assert!(!cancel.is_cancelled());
-    assert_eq!(
-        source.opened_keys.lock().unwrap().as_slice(),
-        expected_opens.as_slice()
-    );
-    assert_eq!(source.opens.load(Ordering::SeqCst), 9);
+    let fault_position = EXPECTED_OPENS
+        .iter()
+        .position(|&expected| expected == key)
+        .unwrap();
+    assert_source_open_log(&source, &EXPECTED_OPENS[..=fault_position]);
+    result
+        .err()
+        .expect("a late source failure returns no snapshot")
 }
 
 //= docs/parsing-requirements.md#parse-env-024
@@ -4555,6 +4598,39 @@ fn reader_budget_edges_accept_exact_and_reject_one_less() {
         .iter()
         .all(|expected| source_full_volume_keys.contains(expected)));
 
+    let sizes = FULL_OPEN_KEYS.map(|key| {
+        source
+            .objects
+            .iter()
+            .find(|(object, _)| object.key == key)
+            .unwrap()
+            .1
+            .len()
+    });
+    let exact_stored = *sizes.iter().max().unwrap();
+    for limit in [exact_stored, exact_stored - 1] {
+        let catalog = budget_catalog(
+            &source,
+            ReaderLimits {
+                stored_buffer_bytes: limit,
+                ..Default::default()
+            },
+        );
+        let result = catalog.read_snapshot(
+            anchor(&catalog),
+            Timestamp(1700000000),
+            &Cancellation::default(),
+        );
+        if limit == exact_stored {
+            assert!(result.is_ok());
+            assert_source_open_log(&source, &FULL_OPEN_KEYS);
+        } else {
+            assert!(matches!(result, Err(ReaderError::Limit)));
+            let rejected = sizes.iter().position(|&size| size > limit).unwrap();
+            assert_source_open_log(&source, &FULL_OPEN_KEYS[..rejected]);
+        }
+    }
+
     let exact_work = 12 * 3;
     assert_eq!(exact_work, 36);
     let one_less_work = 35;
@@ -4668,6 +4744,38 @@ fn reader_budget_edges_accept_exact_and_reject_one_less() {
         Err(ReaderError::Limit)
     ));
     assert_source_open_log(&source, &[FULL_MANIFEST]);
+}
+
+#[test]
+fn reader_state_limit_after_complete_assembly_returns_no_snapshot() {
+    let source = Source::official();
+    let catalog = budget_catalog(
+        &source,
+        ReaderLimits {
+            state: duplicity_core::state::StateLimits {
+                entries: 0,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+    assert!(matches!(
+        catalog.read_snapshot(
+            anchor(&catalog),
+            Timestamp(1700000000),
+            &Cancellation::default()
+        ),
+        Err(ReaderError::State(duplicity_core::state::StateError::Limit))
+    ));
+    assert_source_open_log(
+        &source,
+        &[
+            "backup/duplicity-full.20231114T221320Z.manifest",
+            "backup/duplicity-full.20231114T221320Z.vol1.difftar.gz",
+            "backup/duplicity-full.20231114T221320Z.vol2.difftar.gz",
+            "backup/duplicity-full.20231114T221320Z.vol3.difftar.gz",
+        ],
+    );
 }
 
 #[test]

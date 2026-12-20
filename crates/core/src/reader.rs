@@ -32,6 +32,7 @@ use crate::verified::evidence_metadata::{
     source_metadata_charge as verified_source_metadata_charge,
 };
 use crate::verified::policy_metadata::reserve_policy_summary;
+use crate::verified::reader_accounting::admit_stored_buffer;
 use crate::verified::reader_manifest_index::{manifest_position, manifest_tables_well_formed};
 use crate::verified::reader_orchestration::{
     admit_reader_volume_result, begin_reader_set, commit_reader_set_result, publish_reader,
@@ -610,12 +611,13 @@ impl<'a> Catalog<'a> {
             return Err(ReaderError::Source(SourceError::Cancelled));
         }
         let size = usize::try_from(object.size).map_err(|_| ReaderError::Limit)?;
-        if size > self.limits.stored_buffer_bytes || size > maximum {
-            return Err(ReaderError::Limit);
-        }
+        let size = admit_stored_buffer(size, self.limits.stored_buffer_bytes, maximum)
+            .ok_or(ReaderError::Limit)?;
         if object.size > self.limits.source.max_stored_bytes {
             return Err(ReaderError::Source(SourceError::Limit));
         }
+        // Forward the selected catalog object intact, including its original
+        // key and conditional-read identity.
         let stream = self
             .source
             .open(object, self.limits.source, cancel)
@@ -747,6 +749,7 @@ impl<'a> Catalog<'a> {
             if cancel.is_cancelled() {
                 return Err(ReaderError::Source(SourceError::Cancelled));
             }
+            // This is the same descriptor-position table projected by manifests().
             let object_index = *self.manifest_objects.get(index).ok_or(ReaderError::Limit)?;
             let object = self.objects.get(object_index).ok_or(ReaderError::Limit)?;
             let name = object.name.unwrap();
@@ -863,6 +866,8 @@ impl<'a> Catalog<'a> {
                         VolumeScanError::Duplicate => ReaderError::DuplicateArtifact,
                     })?;
                 }
+                // The completed scan row returns an index into the original
+                // catalog, so the read uses its stored key and identity.
                 let object = match reader_volume_candidate(set, volume_index) {
                     Some(index) => self.objects.get(index).ok_or(ReaderError::Limit)?,
                     None => {

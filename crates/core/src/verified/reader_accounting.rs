@@ -1,8 +1,30 @@
-//! Bounded object-check and normalization-view accounting used by the reader.
+//! Bounded read-buffer, object-check and normalization-view accounting.
 //! These prove local admissions, not the whole reader or total heap use.
 use vstd::prelude::*;
 
 verus! {
+
+/// Admit the exact discovered length before opening or reserving a read buffer.
+//= docs/parsing-requirements.md#parse-gen-005
+//= type=implementation
+//# The reader MUST enforce explicit configurable bounds on decoded bytes, entry counts, path lengths, nesting, metadata storage, reconstructed bytes, and temporary storage.
+pub fn admit_stored_buffer(
+    size: usize,
+    buffer_limit: usize,
+    object_limit: usize,
+) -> (result: Option<usize>)
+    ensures result == if size <= buffer_limit && size <= object_limit {
+        Some(size)
+    } else {
+        None
+    },
+{
+    if size <= buffer_limit && size <= object_limit {
+        Some(size)
+    } else {
+        None
+    }
+}
 
 pub open spec fn normalization_view_admission_model(
     record_count: usize,
@@ -62,7 +84,18 @@ pub fn charge_object_check(checked: usize, limit: usize) -> (result: Option<usiz
 
 #[cfg(test)]
 mod tests {
-    use super::normalization_view_admission;
+    use super::{admit_stored_buffer, normalization_view_admission};
+
+    #[test]
+    fn stored_buffer_admission_checks_both_limits_and_preserves_exact_size() {
+        assert_eq!(admit_stored_buffer(64, 64, 64), Some(64));
+        assert_eq!(admit_stored_buffer(64, 63, 64), None);
+        assert_eq!(admit_stored_buffer(64, 64, 63), None);
+        assert_eq!(
+            admit_stored_buffer(usize::MAX, usize::MAX, usize::MAX),
+            Some(usize::MAX)
+        );
+    }
 
     #[test]
     //= docs/parsing-requirements.md#parse-gen-005
