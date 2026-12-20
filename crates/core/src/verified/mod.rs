@@ -6,6 +6,7 @@ pub(crate) mod token_refinement;
 pub(crate) mod tar_footer;
 pub(crate) mod tar_number;
 
+pub(crate) mod tar_header_admission;
 pub(crate) mod tar_helpers;
 
 pub(crate) mod tar_entry;

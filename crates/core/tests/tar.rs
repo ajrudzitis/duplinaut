@@ -567,6 +567,59 @@ fn ordinary_payload_extent_errors_precede_unsupported_type_classification() {
     );
 }
 
+//= docs/parsing-requirements.md#parse-tar-034
+//= type=test
+//# After numeric decoding and raw/effective payload-size selection for an ordinary entry, the parser MUST validate the bounded payload extent before classifying its type flag. If the extent exceeds `max_entry_bytes` or is truncated, the parser MUST return `Limit` or `Truncated`, respectively, even when later classification would reject the flag or its nonempty payload as `UnsupportedEntry`. Type classification MUST occur only after the selected extent is valid.
+//= docs/parsing-requirements.md#parse-tar-005
+//= type=test
+//# The tar parser MUST enforce the supported envelope-specific termination profile rather than treating an incomplete header or payload as a valid object boundary.
+//= docs/parsing-requirements.md#parse-tar-039
+//= type=test
+//# For a successfully parsed tar stream, `TarVolume.entry_stream_bytes` MUST equal the byte offset immediately after the final complete tar record, including its header, payload, and padding, and before any accepted zero footer or encrypted top-off. When the input ends exactly after complete records with no footer, the field MUST equal the input length. When a zero footer is present, the field MUST point to its first byte; validated footer and top-off bytes MUST NOT be included.
+#[test]
+fn ordinary_entry_admission_precedes_signature_footer_at_padded_cursor() {
+    let pax = member(b"PaxHeader", b'x', &record(b"size", b"513"));
+    let payload = [0xa5; 513];
+    let mut entry = member(b"snapshot/file", b'2', &payload);
+    // The local PAX size supplies the extent. Keep the raw size at zero so
+    // using it for type admission or cursor advancement changes the outcome.
+    entry[124..136].copy_from_slice(b"00000000000\0");
+    let last_byte = entry.len() - 1;
+    entry[last_byte] = 0x7f;
+    checksum(&mut entry[..512]);
+    let mut archive = [pax.as_slice(), entry.as_slice()].concat();
+    let limits = TarLimits::default();
+    let short_padding = &archive[..archive.len() - 1];
+    let short_limit = TarLimits {
+        max_entry_bytes: 512,
+        ..limits
+    };
+    for (bytes, limits, expected) in [
+        (short_padding, short_limit, TarError::Limit),
+        (short_padding, limits, TarError::Truncated),
+        (archive.as_slice(), limits, TarError::UnsupportedEntry),
+    ] {
+        assert_eq!(
+            TarVolume::parse(bytes, Termination::Signatures, limits).unwrap_err(),
+            expected,
+        );
+    }
+
+    archive[pax.len() + 156] = b'0';
+    checksum(&mut archive[pax.len()..pax.len() + 512]);
+    assert_eq!(
+        TarVolume::parse(&archive, Termination::Signatures, limits).unwrap_err(),
+        TarError::Termination,
+    );
+
+    archive.extend_from_slice(&[0; 512]);
+    let parsed = TarVolume::parse(&archive, Termination::Signatures, limits).unwrap();
+    assert_eq!(parsed.entry_stream_bytes, 2560);
+    assert_eq!(parsed.entries.len(), 1);
+    assert_eq!(parsed.entries[0].entry_type, EntryType::Regular);
+    assert_eq!(parsed.entries[0].payload, payload);
+}
+
 //= docs/parsing-requirements.md#parse-tar-002
 //= type=test
 //# The tar parser MUST advance over each payload and its padding to the next 512-byte boundary without arithmetic overflow.

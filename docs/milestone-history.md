@@ -2,6 +2,62 @@
 
 The former README backlog is retained below with subsequent acceptance closeouts and evidence updates. Use the root README for the current workstreams and their tracking issues.
 
+## Workstream 5 — parser and chain-planning proof gaps (issue #6)
+
+Linux x86_64 assurance passed on the PR merge revision and on the branch push
+for PR head `369852b3521a6431ad792b9471db6067c368f7bc`, the source SHA for
+this follow-up's baseline.
+Record the Duvet Pages deployment from the successful `main` push after merge.
+[PR #10 Linux assurance run 47755644210](https://github.com/ajrudzitis/duplinaut/actions/runs/47755644210/job/146418240816),
+[branch-push run 47755637137](https://github.com/ajrudzitis/duplinaut/actions/runs/47755637137)
+
+- **Public filename composition (F-1).** `parse_name` and
+  `parse_name_after_preflight` refine `parse_name_grammar_model` using the exact
+  prefix/stem scanner (`name_candidate_remainders`), the twelve `body` iff
+  refinements, and the candidate/finalization controller. The `names` milestone
+  has `gate = true` and `proved = true`. The public tests are
+  `public_parse_name_malformed_routing_matrix` for recognized malformed and
+  unrelated input, `public_parse_name_matches_all_configured_prefix_rows` and
+  `public_parse_name_rejects_one_byte_global_and_kind_prefix_near_misses` for
+  configured routing, `public_parse_name_accepts_non_utf8_configured_prefixes`
+  and `public_parse_name_rejects_non_utf8_prefix_near_misses` for byte-literal
+  matching, and `public_parse_name_raw_grammar_rejects_truncations_and_invalid_body_bytes`
+  for malformed body framing. [Raw-grammar acceptance](name-raw-grammar-iff-acceptance.md)
+- **Bounded tar composition.** `TarVolume::parse` calls `admit_tar_header`
+  for checksum-field decoding, checksum comparison, profile, mode, unsigned
+  fields and mtime, in that order. `payload_size` selects the extent and
+  `take_selected_entry_payload` calls `take_entry_payload` to validate payload
+  and padding. `classify_ordinary_entry_after_extent` preserves extent errors
+  and calls `classify_entry_type` with the admitted size. The padded `next`
+  cursor reaches `begin_tar_eof`, `footer_valid` via `footer`, and
+  `finish_tar_eof`, with dangling-override rejection before footer validation.
+  `ordinary_entry_admission_precedes_signature_footer_at_padded_cursor` pins
+  the combined ordering and `entry_stream_bytes` through the public parser.
+  `eof_finalization_reports_dangling_override_before_footer_and_publishes_only_valid_volumes`
+  and `footer_profiles_are_explicit` cover EOF precedence and the termination
+  profiles. Whole-loop and extension-state refinement remain F-2 under
+  `tar-containers` (`gate = false`, `proved = false`).
+- **Selected-set adapter.** The 17-obligation `chain-controller` contract on
+  `ChainPlan::new` establishes the exact anchor/target, forward-contiguous
+  order, and planning limits. `metadata_record_and_candidate_budgets_are_independent`
+  checks independent record, metadata and candidate limits, including the
+  five-check rejection and six-check success. The `reader-chain-plan-selected-accessor`
+  contract on `ChainPlan::selected_set_at` establishes the source index and
+  descriptor value, covered by `selected_plan_accessor_maps_each_position_to_its_stored_descriptor`.
+  `explicit_anchor_exact_target_and_borrowed_order` checks the `[1, 2, 0]`
+  multi-hop selection and original pointer identity through `sets()`, and
+  `full_only_plan_exposes_one_original_descriptor_reference` checks the
+  full-only case with zero candidate checks.
+  `official_reversed_object_order_preserves_manifest_descriptor_projection`
+  checks manifest identity and chain-order opens through the reader. The opaque
+  `sets()` and `manifests()` iterator internals remain a trusted boundary.
+  [Obligation tables](parser-chain-assurance-plan.md#3-obligation-tables)
+
+Local follow-up checks passed with the pinned tools. `cargo xtask verify`
+reported 2,047, 3,183 and 1,375 verified obligations, each with zero errors.
+Duvet trace passed the reviewed snapshot and 335 gated queries. All 469 core
+tests passed, including 64 tar tests. Formatting and strict Clippy passed.
+
 ## Backlog and milestones
 
 Tasks are checked only when their stated evidence passes. Each completed step gets a local Git commit, and useful working checkpoints record unfinished assurance work explicitly.
@@ -291,3 +347,11 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] **Create GitHub Actions for builds and formal methods:** install pinned tools, check generated parsers, run Verus, enforce Duvet coverage/snapshot gates, and run native/official-fixture tests on pull requests and pushes; retain reports and verification evidence as artifacts. The hosted assurance gate and first GitHub Pages publication both passed. See [workflow validation](docs/github-actions.md).
 - [x] Publish the Duvet HTML report from successful `main` runs through GitHub Pages, with its live URL in the deployment summary.
 - [x] Publish the exact supported capabilities, verification claims, and trusted boundaries in [the capability guide](docs/capabilities.md); remaining project-wide assurance gaps are stated explicitly.
+
+## Parser and chain-planning assurance plan (workstream 5, issue #6 — plan stage)
+
+The initial plan for issue #6 recorded the requirements, proof symbols and native
+tests for filename classification, tar header admission and chain descriptor
+projection. The workstream 5 closeout above records the subsequent F-1 proof,
+bounded tar composition regression and current gate status.
+[Parser and chain-planning assurance plan](parser-chain-assurance-plan.md)
