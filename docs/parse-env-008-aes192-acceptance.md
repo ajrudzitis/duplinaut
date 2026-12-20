@@ -5,7 +5,7 @@ tests, targeted Duvet queries/full trace, formatting, strict Clippy, and full
 local `cargo xtask ci` pass at exact-source receipt SHA-256
 `affd61e1c3f7588425c7df53d1636cf193709cc0d703dc3a75d6fdb73722cbf3`
 (Verus 2,047/3,183/1,371, zero errors). The native-attendance gate is enabled.
-Hosted Linux/Pages checks remain pending.
+Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -131,7 +131,7 @@ remain trusted upstream boundaries.
 - [x] The focused/full core tests, formatting, strict Clippy, generator
       compilation, and full `cargo xtask ci` pass with the exact-source receipt
       recorded above.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 The pinned Duplicity 3.0.7/GnuPG 2.4.9 fixture and official restore oracle
 confirm exactly one SKESKv4, zero PKESK, SEIPDv1/MDC, and AES-192 algorithm ID 8

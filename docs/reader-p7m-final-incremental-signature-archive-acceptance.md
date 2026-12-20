@@ -1,6 +1,6 @@
 # Official Plain Reader PKCS#7 Final-Incremental Signature Archive Acceptance
 
-**Status:** Specification accepted after independent review. The implementation and independent test review pass. Local focused/full core tests, targeted Duvet queries/full trace, formatting, strict Clippy, and diff checks pass. Local full `cargo xtask ci` passes. Hosted Linux assurance and Duvet Pages remain pending.
+**Status:** Specification accepted after independent review. The implementation and independent test review pass. Local focused/full core tests, targeted Duvet queries/full trace, formatting, strict Clippy, and diff checks pass. Local full `cargo xtask ci` passes. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -149,4 +149,4 @@ reader/controller refinement, or formal reader proof.
       strict Clippy, and diff checks pass.
 - [x] Local full `cargo xtask ci` passes.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

@@ -1,6 +1,6 @@
 # PARSE-NAME-001 Long IncrementalManifest Reverse-Success Acceptance
 
-**Status:** Specification and implementation passed independent review; full local workspace CI passed. Hosted Linux assurance and Duvet publication remain pending.
+**Status:** Specification and implementation passed independent review; full local workspace CI passed. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -51,5 +51,5 @@ This acceptance does not prove malformed-input/error completeness, scanner/raw s
 - [x] Independent specification review accepts the theorem scope and witness-alignment obligation.
 - [x] Implementation, concrete antecedent witness, and strict Verus implication pass independent review.
 - [x] Existing exact-result regression tests, Duvet trace, formatting, strict Clippy, and full core tests pass.
-- [x] Local full assurance passes; hosted Linux assurance plus Duvet publication remain pending.
+- [x] Local full assurance passes; hosted Linux assurance plus Duvet publication passed in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 - [x] Scoped acceptance is recorded without closing broader filename-parser/controller work.

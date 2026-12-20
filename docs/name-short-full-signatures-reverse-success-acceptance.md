@@ -38,7 +38,7 @@ The raw-body predicate existentially chooses splits, while production uses deter
 - Focused strict Verus proof of the reverse-success implication and concrete antecedent witness.
 - Existing `names::tests::short_full_signatures_body_raw_result_matrix` and relevant edge tests pass without weakened assertions.
 - Focused Duvet queries and complete trace show the new proof and positive-result test under `PARSE-NAME-001`, with no change to separate `PARSE-NAME-003` or `PARSE-NAME-010` evidence.
-- Formatting, strict Clippy, full core tests, and full local `cargo xtask ci` pass. Hosted Linux assurance and Duvet report publication remain pending.
+- Formatting, strict Clippy, full core tests, and full local `cargo xtask ci` pass. Hosted Linux assurance and Duvet Pages publication pass in [run 42216748228](https://github.com/ajrudzitis/duplinaut/actions/runs/42216748228).
 - Independent proof review examines witness alignment, non-vacuity, exact field correspondence, and absence of assumptions or weakened conditions. Independent implementation/test review confirms the tests exercise production parsing.
 
 ## Exclusions

@@ -2,7 +2,7 @@
 
 **Status:** Implementation and independent implementation review passed.
 Focused/full core tests, Duvet queries/full trace, formatting, strict Clippy,
-and full pinned local CI passed. Hosted Linux/Pages assurance is pending.
+and full pinned local CI passed. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -127,7 +127,7 @@ controller refinement.
       strict Clippy, and diff checks pass locally.
 - [x] Independent implementation/test review passes.
 - [x] Full pinned local `cargo xtask ci` passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Current local evidence
 
@@ -138,4 +138,4 @@ controller refinement.
 - `cargo fmt --all -- --check`, strict core Clippy, and `git diff --check`
   passed.
 - Independent implementation review and full pinned local `cargo xtask ci`
-  passed. Hosted Linux assurance/Pages remain pending.
+  passed. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

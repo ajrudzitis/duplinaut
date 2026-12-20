@@ -3,7 +3,7 @@
 **Status:** Specification and implementation/test independently reviewed. The
 12 malformed public results and unrelated control pass; Duvet trace links,
 formatting, strict Clippy, full workspace tests, and local full `cargo xtask
-ci` pass. Hosted Linux assurance and Duvet Pages publication remain pending.
+ci` pass. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -97,4 +97,4 @@ no new Verus proof obligation and does not expand the normative scope of
 - [x] Focused/full tests, Duvet queries/trace, formatting, strict Clippy, and
       local `cargo xtask ci` pass.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

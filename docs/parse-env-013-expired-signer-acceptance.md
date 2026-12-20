@@ -5,7 +5,7 @@ core/workspace tests, targeted Duvet queries/full trace, formatting, strict
 Clippy, and full local `cargo xtask ci` pass at exact-source receipt SHA-256
 `f97939d0ca0c7c95aeb415f19934018c5c4c7c9fa2859eca5351b856ba9c0d26`
 (Verus 2,047/3,183/1,371, zero errors). The narrow native-attendance gate is
-enabled. Hosted Linux/Pages checks remain pending.
+enabled. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -146,7 +146,7 @@ cryptographic claim.
 - [x] Independent implementation review accepts enabling the narrow gate.
 - [x] Focused/full core tests, formatting, strict Clippy, and full
       `cargo xtask ci` pass with the exact-source receipt recorded above.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 Acceptance covers this one historically signed Full snapshot only. It does
 not define a general time-based certificate-validity policy.

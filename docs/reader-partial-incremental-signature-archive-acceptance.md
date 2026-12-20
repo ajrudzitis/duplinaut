@@ -1,6 +1,6 @@
 # Official Plain Reader Partial Incremental-Signature Archive Acceptance
 
-**Status:** Specification accepted after independent review. The implementation and independent test review pass. Local focused/full core tests, Duvet trace, formatting, and strict Clippy pass. Local full `cargo xtask ci` passes. Hosted Linux assurance and Duvet Pages remain pending.
+**Status:** Specification accepted after independent review. The implementation and independent test review pass. Local focused/full core tests, Duvet trace, formatting, and strict Clippy pass. Local full `cargo xtask ci` passes. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -139,4 +139,4 @@ operations.
       strict Clippy, and diff checks pass.
 - [x] Local full `cargo xtask ci` passes.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
