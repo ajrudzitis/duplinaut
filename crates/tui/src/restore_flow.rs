@@ -606,7 +606,16 @@ pub fn fallback(
     outcome: &duplicity_core::restore_linux::RestoreOutcome,
     sink: &mut impl std::io::Write,
 ) -> std::io::Result<()> {
-    let text = diagnostics(outcome).map_err(|_| {
+    fallback_for_request(outcome, None, sink)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn fallback_for_request(
+    outcome: &duplicity_core::restore_linux::RestoreOutcome,
+    requested: Option<&Destination>,
+    sink: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    let text = diagnostics_with_request(outcome, requested).map_err(|_| {
         std::io::Error::other("known typed result retained; diagnostic rendering failed")
     })?;
     sink.write_all(text.as_bytes())

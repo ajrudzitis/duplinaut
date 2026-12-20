@@ -157,13 +157,10 @@ impl std::error::Error for TeardownFaults {}
 //# On a controlled terminal I/O failure or shutdown during active restoration, the frontend MUST request cancellation, close or signal its worker request path, attempt terminal-state restoration, drain and join the worker without bounded-channel deadlock, retain its typed result, and attempt escaped final-result reporting through an available non-raw output sink before controlled exit.
 /// Detect a hung-up input terminal without consuming input.
 ///
-/// Pinned crossterm 0.29 polls the tty through a mio READABLE interest. Once
-/// the input PTY master closes, the slave reports `POLLHUP` and reads return
-/// EOF, but crossterm's `event::poll` busy-spins and `event::read` never
-/// returns an event or error, so the browser never reaches controlled
-/// shutdown. Poll the stdin terminal directly for the hangup so the event loop
-/// can fail through the existing fallible lifecycle. The poll is non-blocking;
-/// the caller's existing bounded `event::poll` still provides the sleep.
+/// The executable checks that stdin is a terminal at startup. After the
+/// master closes, the slave can return `EIO` from `tcgetattr`, so checking
+/// `is_terminal` here could hide the hangup. Poll stdin directly with a zero
+/// timeout so the browser can report the fault through its fallible lifecycle.
 ///
 /// Linux only. `poll` reports `POLLHUP` on Linux tty fds, but per rustix's own
 /// documentation it does not work on fds for `/dev/tty` on macOS, so this
@@ -172,14 +169,7 @@ impl std::error::Error for TeardownFaults {}
 #[cfg(target_os = "linux")]
 pub fn input_tty_hung_up() -> io::Result<bool> {
     use rustix::event::{poll, PollFd, PollFlags, Timespec};
-    use std::io::IsTerminal;
-
     let stdin = std::io::stdin();
-    if !stdin.is_terminal() {
-        // Crossterm falls back to /dev/tty when stdin is not a terminal; this
-        // detector only guards the stdin-terminal path the browser requires.
-        return Ok(false);
-    }
     let mut descriptors = [PollFd::new(&stdin, PollFlags::IN)];
     poll(&mut descriptors, Some(&Timespec::default()))?;
     Ok(descriptors[0]

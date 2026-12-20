@@ -118,11 +118,12 @@ Earlier per-slice reviews and native evidence remain linked below.
 This closes browsing, byte-preserving selection, read-only and executable
 previews, explicit native Linux publication, the three named OpenPGP unlock
 profiles, and the recorded cancellation, resize, and output-failure cases.
-[Input-PTY hangup](https://github.com/ajrudzitis/duplinaut/issues/2) was an
-unresolved follow-up in this closeout; it is now handled by the separate
-[input-hangup acceptance](../../docs/tui-input-hangup-acceptance.md) with
-Linux-gated regressions, while hosted Linux assurance and independent review
-remain pending. Live S3 acceptance remains workstream 4 and frontend controller
+The [input-PTY hangup follow-up](../../docs/tui-input-hangup-acceptance.md)
+polls Linux stdin directly after the master closes and enters controlled
+shutdown with stdout live. The split-PTY cases cover idle browsing, a held
+scan, and Execute held before backend entry or after publication. They record
+post-hangup `EIO` separately from the child's raw-mode restoration result.
+Hosted Linux assurance and independent review remain pending. Live S3 acceptance remains workstream 4 and frontend controller
 proofs workstream 7. These are not reopened workstream 1 finish conditions; no
 exhaustive event, platform, or crypto-profile claim is made.
 

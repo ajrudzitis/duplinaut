@@ -110,16 +110,29 @@ fn read_marker(control: &Path, name: &str) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(body))
 }
 
-/// Downcast a controlled browser-shutdown error to the independent
-/// event/raw/screen/cursor fault booleans retained by the terminal lifecycle.
+/// Require controlled shutdown and successful worker drain and join.
+/// Return the raw-mode restoration result independently of the output actions.
 #[cfg(target_os = "linux")]
-fn shutdown_faults(error: &io::Error) -> (bool, bool, bool, bool) {
+fn input_shutdown_raw_failed(error: &io::Error) -> bool {
     let failure = error
         .get_ref()
         .and_then(|payload| payload.downcast_ref::<duplicity_tui::restore_flow::ShutdownFailure>())
         .expect("Linux browser error must retain structured shutdown failure");
-    let (event, teardown) = (failure.terminal.is_some(), failure.teardown.as_ref());
-    let (raw, screen, cursor) = match teardown {
+    assert!(failure.initialization.is_none());
+    assert_eq!(
+        failure
+            .terminal
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("terminal input hung up")
+    );
+    assert!(
+        failure.shutdown.is_none(),
+        "worker failed to drain and join"
+    );
+    assert!(failure.output.is_none());
+    match failure.teardown.as_ref() {
         Some(teardown) => {
             let faults = teardown
                 .get_ref()
@@ -127,15 +140,32 @@ fn shutdown_faults(error: &io::Error) -> (bool, bool, bool, bool) {
                     payload.downcast_ref::<duplicity_tui::terminal::TeardownFaults>()
                 })
                 .expect("teardown error must retain individual action faults");
-            (
-                faults.raw.is_some(),
-                faults.screen.is_some(),
-                faults.cursor.is_some(),
-            )
+            assert!(
+                faults.screen.is_none() && faults.cursor.is_none(),
+                "live output PTY must allow alternate-screen and cursor restoration"
+            );
+            faults.raw.is_some()
         }
-        None => (false, false, false),
-    };
-    (event, raw, screen, cursor)
+        None => false,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn check_input_hangup_termios(
+    input_slave: &File,
+    original_termios: &nix::sys::termios::Termios,
+    returned: &[u8],
+) {
+    let raw_failed = contains(returned, b"raw_failed=true ");
+    assert_ne!(raw_failed, contains(returned, b"raw_failed=false "));
+    match tcgetattr(input_slave) {
+        Ok(current) if raw_failed => assert_ne!(&current, original_termios),
+        Ok(current) => assert_eq!(&current, original_termios),
+        Err(nix::errno::Errno::EIO) => {
+            eprintln!("post-hangup tcgetattr returned EIO; child raw_failed={raw_failed}");
+        }
+        Err(error) => panic!("unexpected post-hangup tcgetattr error: {error}"),
+    }
 }
 
 #[derive(Debug, Default)]
@@ -176,7 +206,7 @@ impl GatedLocalSource {
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "scan gate did not observe key-requested cancellation",
+                    "scan gate did not observe cancellation",
                 ));
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -386,15 +416,7 @@ fn gated_input_hangup_browser_helper() {
     });
     let error = duplicity_tui::browser::run(source, String::new(), Cancellation::default())
         .expect_err("input hangup must produce controlled browser shutdown");
-    let (event_failed, raw_failed, screen_failed, cursor_failed) = shutdown_faults(&error);
-    assert!(
-        event_failed,
-        "input hangup must be recorded as an event fault"
-    );
-    assert!(
-        !screen_failed && !cursor_failed,
-        "live output PTY must allow alternate-screen and cursor restoration"
-    );
+    let raw_failed = input_shutdown_raw_failed(&error);
     {
         let state = state.lock().unwrap();
         assert!(state.claimed && state.entered && state.observed && state.released);
@@ -404,7 +426,7 @@ fn gated_input_hangup_browser_helper() {
     // A hung-up input PTY may prevent raw-mode restoration; record it
     // independently rather than asserting a fixed outcome.
     let completed = format!(
-        "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false; entered=true observed=true released=true returned-cancelled=true failure=none\n"
+        "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false; entered=true observed=true released=true returned-cancelled=true failure=none joined=true\n"
     );
     publish(&control, "browser-returned", completed.as_bytes()).unwrap();
     std::process::exit(0);
@@ -439,15 +461,7 @@ fn gated_idle_input_hangup_browser_helper() {
     let source = Arc::new(LocalSource::new(fixture).unwrap());
     let error = duplicity_tui::browser::run(source, String::new(), Cancellation::default())
         .expect_err("input hangup must produce controlled browser shutdown");
-    let (event_failed, raw_failed, screen_failed, cursor_failed) = shutdown_faults(&error);
-    assert!(
-        event_failed,
-        "input hangup must be recorded as an event fault"
-    );
-    assert!(
-        !screen_failed && !cursor_failed,
-        "live output PTY must allow alternate-screen and cursor restoration"
-    );
+    let raw_failed = input_shutdown_raw_failed(&error);
     let completed = format!(
         "browser-returned; event=true raw_failed={raw_failed} screen_failed=false cursor_failed=false\n"
     );
@@ -1000,18 +1014,14 @@ fn check_input_hangup_scan() {
         .is_none());
     publish(&control.0, "release", RELEASE).unwrap();
 
-    let deadline = Instant::now() + PHASE_TIMEOUT;
-    let status = loop {
-        if let Some(status) = child.0.try_wait().unwrap() {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "input-hangup child did not finish controlled teardown{}",
-            stderr_capture.diagnostic()
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    };
+    let status =
+        wait_for_exit(&output_master, &mut child, &mut output_bytes).unwrap_or_else(|| {
+            panic!(
+                "input-hangup child did not finish controlled teardown{}",
+                stderr_capture.diagnostic()
+            )
+        });
+    assert!(contains(&output_bytes, b"\x1b[?1049l\x1b[?25h"));
     stderr_drain
         .join()
         .expect("stderr drainer thread panicked")
@@ -1037,22 +1047,8 @@ fn check_input_hangup_scan() {
     assert!(contains(&returned, b"released=true"));
     assert!(contains(&returned, b"returned-cancelled=true"));
     assert!(contains(&returned, b"failure=none"));
-    // A hung-up input PTY may prevent raw-mode restoration; verify the
-    // recorded fault is consistent with the observed termios state.
-    let raw_failed = contains(&returned, b"raw_failed=true");
-    if raw_failed {
-        assert_ne!(
-            tcgetattr(&input_slave).unwrap(),
-            original_termios,
-            "a recorded raw-mode fault must not also report restored termios"
-        );
-    } else {
-        assert_eq!(
-            tcgetattr(&input_slave).unwrap(),
-            original_termios,
-            "raw mode must be restored when no fault is recorded"
-        );
-    }
+    assert!(contains(&returned, b"joined=true"));
+    check_input_hangup_termios(&input_slave, &original_termios, &returned);
     assert_eq!(fingerprint(&fixture), before_source);
     assert!(fs::read_dir(&working.0).unwrap().next().is_none());
     drop(output_slave);
@@ -1148,18 +1144,14 @@ fn check_idle_input_hangup() {
     // Close only the input master with no keypress; the browser is idle and
     // must reach controlled shutdown through the detected input hangup.
     drop(input_master);
-    let deadline = Instant::now() + PHASE_TIMEOUT;
-    let status = loop {
-        if let Some(status) = child.0.try_wait().unwrap() {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "idle input-hangup child did not shut down{}",
-            stderr_capture.diagnostic()
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    };
+    let status =
+        wait_for_exit(&output_master, &mut child, &mut output_bytes).unwrap_or_else(|| {
+            panic!(
+                "idle input-hangup child did not shut down{}",
+                stderr_capture.diagnostic()
+            )
+        });
+    assert!(contains(&output_bytes, b"\x1b[?1049l\x1b[?25h"));
     stderr_drain
         .join()
         .expect("stderr drainer thread panicked")
@@ -1180,12 +1172,7 @@ fn check_idle_input_hangup() {
     assert!(contains(&returned, b"event=true"));
     assert!(contains(&returned, b"screen_failed=false"));
     assert!(contains(&returned, b"cursor_failed=false"));
-    let raw_failed = contains(&returned, b"raw_failed=true");
-    if raw_failed {
-        assert_ne!(tcgetattr(&input_slave).unwrap(), original_termios);
-    } else {
-        assert_eq!(tcgetattr(&input_slave).unwrap(), original_termios);
-    }
+    check_input_hangup_termios(&input_slave, &original_termios, &returned);
     assert_eq!(fingerprint(&fixture), before_source);
     assert!(fs::read_dir(&working.0).unwrap().next().is_none());
     drop(output_slave);
