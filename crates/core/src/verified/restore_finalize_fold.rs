@@ -114,10 +114,10 @@ pub(crate) fn finalize_reverse(
         invariant
             is_directory.len() == node_count,
             i <= node_count,
-            current == FinalizationCursor::Nodes {
+            current == (FinalizationCursor::Nodes {
                 next_index: i,
                 pending_directory: None,
-            },
+            }),
             finalize_reverse_model(node_count, is_directory@)
                 == finalize_reverse_from(is_directory@, i, Some(current)),
         decreases i,
@@ -138,10 +138,10 @@ pub(crate) fn finalize_reverse(
             )?;
         }
         proof {
-            assert(current == FinalizationCursor::Nodes {
+            assert(current == (FinalizationCursor::Nodes {
                 next_index: i,
                 pending_directory: None,
-            });
+            }));
             assert(finalize_reverse_from(is_directory@, remaining, Some(previous))
                 == finalize_reverse_from(is_directory@, i, Some(current)));
         }
@@ -161,10 +161,10 @@ pub(crate) fn finalization_fold_checkpoint(
     cursor: FinalizationCursor,
 ) -> (matches: bool)
     ensures
-        matches == (remaining <= node_count && cursor == FinalizationCursor::Nodes {
+        matches == (remaining <= node_count && cursor == (FinalizationCursor::Nodes {
             next_index: remaining,
             pending_directory: None,
-        }),
+        })),
         matches ==> forall|is_directory: Seq<bool>| is_directory.len() == node_count
             ==> finalize_reverse_from(is_directory, remaining, Some(cursor))
                 == finalize_reverse_model(node_count, is_directory)
