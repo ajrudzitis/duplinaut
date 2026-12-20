@@ -151,6 +151,34 @@ fn truncation_mutations_unsupported_envelopes_and_partial_framing_are_rejected()
     }
 }
 #[test]
+fn unauthenticated_sed_seipdv2_and_gnupg_aead_are_rejected_as_unsupported() {
+    // Each outer encrypted-data container is dispatched by the adapter wrapper
+    // (PARSE-ENV-007): only tag 18 with version 1 (SEIPDv1) is accepted. The
+    // three unsupported envelopes below must reach the concrete
+    // `CryptoError::Unsupported` diagnostic, never a weaker fallback.
+    for (name, ciphertext) in [
+        ("unauthenticated SED (tag 9)", packet(9, &[0])),
+        ("SEIPDv2 (tag 18 version 2)", packet(18, &[2])),
+        ("GnuPG AEAD (tag 20)", packet(20, &[1])),
+    ] {
+        assert!(
+            matches!(
+                recover(&ciphertext, CryptoLimits::default()),
+                Err(CryptoError::Unsupported)
+            ),
+            "{name} must be rejected as Unsupported"
+        );
+    }
+    // A valid SEIPDv1 control still decrypts, so the rejection above is the
+    // envelope dispatch, not a blanket parser failure.
+    assert_eq!(
+        recover(&seal(&literal(b"seipdv1 control")), CryptoLimits::default())
+            .unwrap()
+            .bytes,
+        b"seipdv1 control"
+    );
+}
+#[test]
 //= docs/parsing-requirements.md#parse-env-011
 //= type=test
 //# The adapter MUST consume every accepted message and compression layer to its authenticated end and reject unexpected trailing packets or bytes.
