@@ -466,12 +466,11 @@ pub fn finish(
     operation: Option<u64>,
     sink: &mut impl std::io::Write,
 ) -> io::Result<()> {
+    use duplicity_core::verified::frontend_controller::retain_restore_result;
+
     let shutdown = worker.shutdown(cancel, |reply| {
-        if let Reply::Outcome {
-            result: Ok(value), ..
-        } = reply
-        {
-            outcome = Some(value);
+        if let Reply::Outcome { result, .. } = reply {
+            outcome = retain_restore_result(outcome.take(), result.ok());
         }
     });
     if terminal.failed() || shutdown.is_err() {

@@ -1,4 +1,4 @@
-//! Frozen restore requests and bounded safe text; native controller proofs pending.
+//! Frozen restore requests, acknowledgment transitions and bounded safe text.
 use crate::cli::Destination;
 use duplicity_core::{
     path::BackupPath, reader::ValidatedSnapshot, restore_plan::RestorePlan, source::Cancellation,
@@ -306,7 +306,7 @@ pub fn retry_allowed(outcome: &duplicity_core::restore_linux::RestoreOutcome) ->
         }),
         RestoreOutcome::PublicationIndeterminate(_) => RestoreOutcomeKind::PublicationIndeterminate,
     };
-    frontend_retry::retry_allowed(kind)
+    frontend_retry::retry_after_result(Some(kind))
 }
 //= docs/parsing-requirements.md#restore-ui-007
 //= type=implementation
@@ -447,10 +447,16 @@ impl Acknowledgment {
     pub fn ready(&self) -> bool {
         self.state.ready()
     }
-    pub fn take_confirmation(&mut self) -> bool {
-        let (state, confirmed) = self.state.take_confirmation();
+    pub fn take_confirmation<T>(&mut self, preview: &mut Option<T>, enter: bool) -> Option<T> {
+        use duplicity_core::verified::frontend_controller::confirm_preview;
+        let (pending, state, confirmed) = confirm_preview(preview.take(), self.state, enter);
+        *preview = pending;
         self.state = state;
         confirmed
+    }
+    pub fn invalidate_preview<T>(&mut self, preview: &mut Option<T>) {
+        use duplicity_core::verified::frontend_controller::invalidate_preview;
+        (*preview, self.state) = invalidate_preview(preview.take(), self.state);
     }
     pub fn text(&self) -> &str {
         std::str::from_utf8(&self.state.text[..self.state.len]).expect("ASCII acknowledgment")

@@ -139,6 +139,32 @@ pub(crate) proof fn resolve_parent_index(
     }
 }
 
+/// Slot zero holds the root. Each completed directory step installs its FD in
+/// its own slot, and later steps can borrow only the exact earlier slot.
+//= docs/parsing-requirements.md#restore-010
+//= type=implementation
+//# All operations on backup entries MUST use their original byte-valued single path components relative to retained directory FDs, without reopening a directory by a joined path or following a restored symlink.
+pub(crate) fn population_parent<T>(
+    dirs: &[Option<T>],
+    position: usize,
+    parent: usize,
+) -> (result: Option<&T>)
+    ensures
+        match result {
+            Some(value) => parent < position < dirs@.len()
+                && dirs@[parent as int] == Some(*value),
+            None => parent < position < dirs@.len() ==> dirs@[parent as int] is None,
+        },
+{
+    if parent >= position || position >= dirs.len() {
+        return None;
+    }
+    match &dirs[parent] {
+        Some(value) => Some(value),
+        None => None,
+    }
+}
+
 }
 
 #[cfg(test)]

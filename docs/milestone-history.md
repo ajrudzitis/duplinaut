@@ -4,47 +4,32 @@ The former README backlog is retained below with subsequent acceptance closeouts
 
 ## Workstream 7 — restoration and frontend controller assurance (issue #8)
 
-The bounded, project-owned proof obligations are now discharged; the remaining
-work is the explicitly deferred whole-controller composition and the excluded
-kernel/filesystem proof. All changes are on `workstream/restore-controller-assurance`
-(final source `c42cd7d`).
+- **Selection and frozen request.** `build_selection` proves exact ordered
+  selection, ancestor closure, overlap deduplication and admission before
+  allocation. The browser moves the same frozen request into execution, where
+  the worker checks the preview summary.
+- **Traversal and parent FDs.** The parent lookup borrows the exact occupied
+  earlier FD slot. Creation uses that FD with the original name component,
+  the work tick and the journal. Native regression evidence covers late
+  creation errors and a replaced parent path.
+- **Work, fidelity and cleanup.** The size checkpoint binds the completed write
+  offset and observed size to the plan. The registered native work regression
+  exercises preflight reservation, write and size checking, reverse finalization,
+  and admission of cleanup after failure.
+- **Publication and cancellation.** The one-shot attempt, cancellation-race
+  success precedence and post-attempt cleanup authority remain wired to the
+  native no-replace rename.
+- **Frontend operation controller.** Production confirmation consumes the
+  pending preview and disarms acknowledgment. Input changes invalidate the
+  preview, unavailable outcomes lock out retries, and worker drain retains a
+  typed result through join and reporting. Native tests cover lifecycle order.
 
-- **Slice 1 — selection/frozen request (complete).** `RestorePlan::build` delegates
-  to a contracted `build_selection` (`crates/core/src/verified/restore_build.rs`)
-  refining a total `restore_plan_selection_model`: exact root/descendant membership,
-  single-pass overlap dedup, budget admission before allocation, and error
-  precedence before filesystem work. `restore-selection` is `proved = true`,
-  `gate = true`.
-- **Slice 2 — traversal/parent-FD provenance (partial).** The creation-journal
-  state machine (`restore_journal.rs`: arm → `PossiblyCreated`, success → `Created`,
-  cleanup = `phase != Unattempted`) and the parent-directory index resolution
-  (`restore_parent.rs`: `paths_share_components` + `resolve_parent_index` lemma) are
-  proved and verified on the hosted Linux runner. The full `Node.parent → dirs[..]`
-  mapping and "every entry visited exactly once" refinement remain deferred.
-- **Slice 3 — work/fidelity/cleanup composition (partial).** The reverse-order
-  directory-finalization fold (`restore_finalize_fold.rs`: `finalize_reverse` always
-  reaches `Complete`, wired via `finalization_fold_checkpoint`) is proved and
-  verified on Linux. The end-to-end reservation → write → size-verify → reverse
-  finalize → cleanup-schedule composition and syscall truthfulness remain deferred/trusted.
-- **Slice 4 — publication/cancellation (complete).** `advance_publication_attempt`,
-  `decide_publication_cleanup`, and `decide_outer_stage` are proved and wired into
-  `restore_linux.rs`; syscall-outcome → disk-state refinement is retained as a
-  trusted boundary.
-- **Slice 5 — frontend operation controller (partial).** The worker dispatch
-  (`frontend_dispatch.rs`), acknowledgment (`frontend_ack.rs`), and retry policy
-  (`frontend_retry.rs`) state machines are proved and delegated from the TUI.
-  `restore-ui-controller` is `proved = true`, `gate = true` for that helper scope
-  (RESTORE-UI-004/006/007/009/010). The browser-level composition (snapshot/roots/
-  destination-change disarming, exact Enter→Execute dispatch, cancel/close/drain/join,
-  result retention) remains native-tested, not proved.
-
-`linux-restoration` stays `gate = false` / `proved = false` (the whole-controller
-traversal/work/syscall refinement is still open, per the issue's deferred scope).
-Hosted Linux assurance passes (Verus 2,047/3,183/1,438, zero errors); Duvet Pages
-publication and independent implementation review remain pending.
-
-Hosted Linux assurance, Duvet Pages publication, and independent implementation
-review remain pending for the completed slices.
+The `restore-selection` and `restore-ui-controller` gates cover their proved
+helper scopes. `linux-restoration` stays `gate = false` and `proved = false`
+while full native controller and syscall refinement remains deferred.
+The prior Linux job logged a passing named-user ACL test. The current workflow
+records UID mappings and requires exact, successful ACL attendance. See the
+[per-slice evidence and revision-specific receipts](restore-controller-assurance-plan.md#5-gates-and-acceptance-receipts).
 
 ## Backlog and milestones
 
@@ -296,7 +281,7 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] Prove and test public `parse_name` preserves the preflight outcomes: invalid configuration returns `Configuration`; otherwise an over-limit basename returns `Limit`; otherwise invalid NUL/slash bytes return `Malformed`. A valid basename delegates to the post-preflight parser. This checkpoint does not constrain post-preflight parse results or prove full filename error completeness.
 - [x] Independently review and verify the `parse_name` candidate-table invariant: its Verus contract fixes all twelve kind/profile pairs exactly once, with long before short for each kind, and tests cover exact contents, uniqueness, and ordering. Candidate prefix/stem recognition is now composed separately; body outcomes and end-to-end classification remain open.
 - [x] Independently verify the byte-prefix stem helper used by `parse_name`: its contract proves the exact borrowed remainder for matches and rejection for differing bytes or a too-short input; tests cover all twelve stems, empty prefixes/remainders, and near misses. Body parsing and complete filename classification remain open.
-- [ ] Complete verified snapshot indexing and native Linux restoration. Componentwise charge subtraction, component-boundary prefix classification, bounded regular-file write-offset advancement, chunk selection and composed chunk progress, regular-file size comparison, reverse finalization cursor, the scalar forward-work decrement, creation-journal transitions with a possibly-created cleanup test, cleanup-attempt admission, outer staging result authority, one-shot publication authority, publication cleanup authority, ACL absence evidence and success gating, multidimensional preflight-budget arithmetic, the cleanup schedule bound, paired name/metadata charging, streaming preflight-summary accumulation, and lossless timestamp validation are independently verified; ordered-map refinement, complete state/resource accounting, traversal/fact provenance, parent-FD mapping, syscall refinement, and filesystem-controller proofs remain open.
+- [ ] Complete verified snapshot indexing and native Linux restoration. Componentwise charge subtraction, component-boundary prefix classification, bounded regular-file write-offset advancement, chunk selection and composed chunk progress, regular-file size comparison, reverse finalization cursor, the scalar forward-work decrement, creation-journal transitions with a possibly-created cleanup test, cleanup-attempt admission, outer staging result authority, one-shot publication authority, publication cleanup authority, ACL absence evidence and success gating, multidimensional preflight-budget arithmetic, the cleanup schedule bound, paired name/metadata charging, streaming preflight-summary accumulation, and lossless timestamp validation are independently verified; the parent-slot lookup and completed-write size check connect the proofs to native traversal and fidelity checks. Ordered-map refinement, complete state/resource accounting, full native controller and syscall refinement remain open.
 - [x] Specify and verify `PARSE-STATE-003` deterministic byte-component ordering for public snapshot entry iteration. The exact project comparator contract passes fresh Verus (6,495 obligations, zero errors), and a native test checks standard-map iteration over component-prefix, boundary-sensitive, ASCII and raw-byte paths; independent review approved. No proof claim covers standard-library map internals.
 - [x] Route `BackupPath`'s `Ord` and `PartialOrd` adapters through the proved comparator, and test trait ordering against public snapshot iteration. Independent review and full macOS CI passed (6,495 Verus obligations, zero errors); the adapter and standard-library map internals remain outside the proof claim.
 - [x] Prove component-prefix subtrees form a convex interval in path order and test real near-prefix siblings. Independent review and full macOS CI passed (6,499 Verus obligations, zero errors); standard-map traversal/removal refinement remains outside this lemma.
@@ -330,7 +315,7 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] Accept active-restore output failure with both stdout and stderr unavailable: `q` cancels the exact Execute token, the redraw fails on closed stdout, and the `/dev/full` fallback report also fails while the typed `Unpublished(Cancelled)` result is retained. Scoped implementation review is recorded in [PR #1](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033); post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See the [both-sinks acceptance plan](tui-both-sinks-output-failure-acceptance.md).
 - [ ] Resolve input-PTY hangup handling in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2): closing the input PTY master hangs the browser (pinned crossterm 0.29 reports only POLLHUP after the slave hangup). No safe cancellation, worker join, or result retention is demonstrated for that scenario. This is deferred outside the completed bounded browsing/restoration scope; it is not accepted event-loop coverage.
 - [ ] Complete restoration and frontend controller assurance (workstream 7) and live S3 frontend acceptance (workstream 4); no other release-blocking event-loop case remains for this item.
-- [ ] Complete the workstream 7 restoration/frontend controller slices beyond the recorded [assurance plan](restore-controller-assurance-plan.md): the five selection/frozen-request, traversal/parent-FD, work/fidelity/cleanup, publication/cancellation, and frontend-controller obligations remain open. The plan maps them to production symbols and per-row status but is documentation only — no Verus proof, `cargo xtask ci` run, or `docs/assurance.toml`/`.duvet/snapshot.txt` change is claimed by it.
+- [ ] Record hosted Linux assurance and independent review for the production composition of the five workstream 7 slices. See the [assurance plan and receipts](restore-controller-assurance-plan.md#5-gates-and-acceptance-receipts).
 - [ ] Pass the supported official-producer compatibility matrix.
 - [x] Batch full-CI assurance replay by package: each package is listed and tested once, and every gated exact test must appear as `... ok`. Full macOS CI passes with the exact-name checks preserved; the xtask suite passes 20/20.
 - [x] **Create GitHub Actions for builds and formal methods:** install pinned tools, check generated parsers, run Verus, enforce Duvet coverage/snapshot gates, and run native/official-fixture tests on pull requests and pushes; retain reports and verification evidence as artifacts. The hosted assurance gate and first GitHub Pages publication both passed. See [workflow validation](docs/github-actions.md).

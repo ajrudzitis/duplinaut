@@ -1,11 +1,9 @@
 # Restoration and frontend controller assurance plan (workstream 7)
 
-This records the five-slice plan for issue #8 and the closure of the
-`restore-selection` whole-build refinement. It maps the slices to production
-symbols, independent models, native-fact provenance, proofs, and external
-assumptions. Selection's extracted production controller is now proved; the
-frozen-request frontend and slices 2–5 retain their separate deferred
-whole-controller obligations. Scalar helper proofs do not discharge them.
+This records the five project-owned assurance slices for issue #8. Each row
+links the production entry points to proved transitions, native regressions,
+and the external facts those checks rely on. The acceptance receipts at the
+end identify the revisions they cover.
 
 ## 1. Scope and exclusions
 
@@ -38,20 +36,13 @@ again where a slice would otherwise appear to touch them:
 
 ## 2. Five-slice obligation / evidence table
 
-Status legend: **proved** = already-proved Verus contract/lemma in the ledger
-(`docs/assurance.toml`); **tested** = native-tested with named test attendance
-and independent review; **deferred** = deferred-with-follow-up (whole-controller
-obligation still open); **trusted** = trusted-external (syscall/kernel/filesystem/
-terminal boundary, no project proof). Each row is independently reviewable via
-its named tests, proof ids, and linked acceptance docs.
-
-| # | Slice | Requirement IDs | Production symbols | Independent model | Native-fact provenance | Existing proof reused | External assumption | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Selection and frozen request | RESTORE-001, RESTORE-005; RESTORE-UI-001, RESTORE-UI-002, RESTORE-UI-003, RESTORE-UI-004, RESTORE-UI-006, RESTORE-UI-010, RESTORE-UI-011 | `crates/core/src/restore_plan.rs` (`RestorePlan::build/from_roots/all`, `RestorePlanLimits`, `RestorePlanError`, `PlannedEntry`); `crates/core/src/path.rs` (`BackupPath`); `crates/tui/src/restore_flow.rs` (`Frozen`, `prepare`, `copy_roots`, `plan`, `summarize`, `Acknowledgment`, `Summary`); `crates/tui/src/browser.rs` (`dispatch_reply`, `preview_enter_transition`, `take_confirmation`, `pressed_key`); `crates/tui/src/cli.rs` (`parse`, `Destination`) | Exact component-sequence root/descendant membership (`path.components().starts_with(root.components()) \|\| root.components().starts_with(path.components())`); required source-directory ancestor closure; single-pass overlap dedup; byte-path identity by borrowed `&BackupPath`/`&SnapshotEntry` (no owned content copy); frozen `Frozen { snapshot, roots, destination, summary }` retained across preview→execute with summary re-check | `restore_plan_preserves_component_paths_and_closes_directory_ancestors`, `restore_plan_rejects_selected_special_types_missing_roots_and_budget_exhaustion`, `restore_plan_distinguishes_byte_paths_and_component_prefix_siblings`; official three-date oracles; PTY `docs/tui-readonly-pty-acceptance.md`, `docs/tui-selective-multi-root-restore-acceptance.md`, `docs/tui-raw-identity-pty-acceptance.md`; acknowledgment/key tests (`only_press_events_change_and_confirm_restore_acknowledgment`, `acknowledgment_is_fixed_ascii_empty_on_reset`); `docs/tui-preview-abandonment-acceptance.md`, `docs/tui-preview-error-acceptance.md` | `PARSE-PATH-001`; component-prefix; `restore-plan-metadata-admission`; `restore-selection-membership` / `-scan-roots`; `restore-selection-whole-build` / `-whole-build-rejection` (`verified/restore_build.rs::build_selection`) | SnapshotState / SnapshotEntry facts, BTreeMap / Ord iteration and lookup, supported-type classification, Vec / allocator and layout remain trusted; the frozen-request frontend still has no whole-controller proof | Whole-build selection refinement **proved**; selection and frozen request **tested**; frozen-request controller refinement **deferred** |
-| 2 | Traversal and parent-FD provenance | RESTORE-003, RESTORE-009, RESTORE-010, RESTORE-011, RESTORE-012, RESTORE-013, RESTORE-025 | `crates/core/src/restore_linux.rs` (`restore_with`, `prepare`, `populate`, `init_dir`, `component`, `Forward`, `Journal`, `Node`, `Prepared`) | Each planned entry's `Node.parent` index resolves to exactly the `Prepared.dirs` `OwnedFd` created earlier; every lookup is one nonempty relative component (never a joined path or `AT_FDCWD`); journal `Unattempted → PossiblyCreated → Created` armed before the creation syscall; profile selected before staging | `restore_linux::tests::before_create_hook_failure_cleans_possibly_created_entry`, `attempted_descendant_side_effect_errors_cleanup_but_outer_uncertainty_is_untouched`, `root_profiles_restrictive_descendants_and_preflight_mode_checks`, `concurrent_destination_and_parent_path_changes_preserve_anchored_semantics`; official non-UTF-8 / near-prefix name fixtures; outward/dangling/absolute symlink target tests; parent-path replacement test | `linux-forward-work` (`decrement_forward_work`), `linux-multidimensional-preflight` (`restore_preflight`), `linux-name-metadata-charge`, `linux-streaming-preflight-summary`, `linux-restore-time-validation` | Journal `PossiblyCreated/Created` transition is native-tested (before/after-create hooks), not a registered ledger proof; the full **parent-FD mapping / traversal-fact provenance** refinement is open — `Node.parent → dirs[..]` correctness and "every entry visited exactly once" are not proved | Parent-FD traversal: **tested**; scalar charge/work/time helpers **proved**; fact-provenance and parent-FD mapping **deferred**; syscall safety **trusted** |
-| 3 | Work / fidelity / cleanup composition | RESTORE-012, RESTORE-013, RESTORE-014, RESTORE-015, RESTORE-016, RESTORE-017, RESTORE-018, RESTORE-019, RESTORE-022, RESTORE-023 | `crates/core/src/restore_linux.rs` (`populate`, `init_dir`, `finish_fd`, `clear_acl`, `cleanup_call`, `verify`, `times`); `crates/core/src/verified/{restore_write,restore_finalize,restore_file_size,restore_acl,restore_cleanup,restore_budget}.rs` | Chunk-end selection + bounded offset advance (`commit_write_chunk`); reverse finalization cursor (root last); `Option<u64>` size equality; ACL access/default absence evidence gate; cleanup-attempt admission and `2*C` schedule bound | `short_interrupted_zero_writes_and_forward_faults_keep_cleanup_reserved`, `write_offset_transition_rejects_zero_and_out_of_range_progress`, `write_chunk_boundary_never_exceeds_remaining_bytes_or_chunk_limit`, `write_chunk_commit_binds_progress_to_exact_selected_slice`, `fractional_negative_time_is_exact_or_fails_before_publication`, `inherited_acl_is_removed_before_widened_final_permissions`, `cleanup_failures_count_and_continue_without_hiding_original_error`, `exact_creation_fd_payload_cleanup_and_metadata_edges`, `genuinely_empty_tree_has_explicit_policy_root_without_invented_mtime`, `official_three_dates_publish_both_profiles_exact_supported_metadata` | `linux-write-step-commit`/`-offset`/`-chunk-boundary`, `linux-finalization-order`, `linux-regular-file-size-check`, `linux-acl-clear-evidence`, `linux-cleanup-attempt-admission`, `linux-cleanup-reservation-bound`/`-journal-schedule` | Each proof is a **scalar/transition helper**; the composition "reservation → write → size verify → reverse finalize → cleanup schedule" is not proved end-to-end, and syscall truthfulness is trusted | Write/fidelity/cleanup: **tested** (incl. short/Interrupted/zero writes, exact/over limits, time/mode/ACL, cleanup faults); helpers **proved**; whole composition **deferred**; kernel effects **trusted** |
-| 4 | Publication and cancellation | RESTORE-006, RESTORE-020, RESTORE-021, RESTORE-023, RESTORE-026, RESTORE-027 | `crates/core/src/restore_linux.rs` (`restore_with`, publication branch, `Receipt`/`Unpublished`/`Indeterminate`/`RestoreOutcome`); `crates/core/src/verified/{restore_publication,restore_publication_attempt,restore_staging}.rs` | One-shot `Ready → Attempted → Published/Indeterminate` attempt; post-attempt cleanup authority (`decide_publication_cleanup`: success → only empty wrapper, error → `Indeterminate`, cancellation ignored); outer-stage `OwnedNamespace/Retry/UncertainCandidate` | `publication_side_effect_errors_never_run_modifying_cleanup`, `cancellation_rename_race_success_wins_and_wrapper_cleanup_warns`, `outer_stage_decision_separates_owned_retry_and_uncertain_results`, `existing_destinations_never_replaced_and_preflight_limits_do_not_stage` | `linux-publication-attempt-once` (`advance_publication_attempt`), `linux-publication-cleanup-authority` (`decide_publication_cleanup`), `linux-outer-stage-decision` (`decide_outer_stage`) | `decide_publication_cleanup` proves the **pure decision**, not that the `NOREPLACE` rename's observed result matches disk truth; existing-destination / racing-creator / late create-or-rename errors are injected at the private `Hooks` boundary (production `Native` hooks are no-ops) | Publication/cancellation: **tested** (injected syscall boundary); decision helpers **proved**; syscall-outcome → disk-state refinement **deferred**; kernel/filesystem **trusted** |
-| 5 | Frontend operation controller | RESTORE-UI-004, RESTORE-UI-005, RESTORE-UI-006, RESTORE-UI-007, RESTORE-UI-008, RESTORE-UI-009, RESTORE-UI-010, RESTORE-UI-012, RESTORE-UI-014 | `crates/tui/src/worker.rs` (`Command`, `Reply`, `Worker::{start,send,poll,close,shutdown}`, `finish`); `crates/tui/src/restore_flow.rs` (`execute`, `retry_allowed`, `diagnostics`, `diagnostics_for_request`, `fallback`, `ShutdownFailure`, `drain_pending`, `unavailable`); `crates/tui/src/browser.rs` (`run_configured`, `dispatch_reply`, `preview_enter_transition`, `outcome_transition`); `crates/tui/src/terminal.rs` (`interact`, `TeardownFaults`, `Completion`) | Strictly increasing operation IDs + capacity-one queues → a stale reply cannot finalize the current op; snapshot/roots/destination change clears `Acknowledgment`; exact `restore`+Enter fires one `Command::Execute`; `retry_allowed` = definite `Unpublished` with `uncertain_outer.is_none()` only; cancel→close→drain→join order | `tui-*` acceptance: `tui-restore-retry-lockout-acceptance.md`, `tui-unpublished-retry-acceptance.md`, `tui-unavailable-result-report-acceptance.md`, `tui-active-restore-shutdown-acceptance.md`, `tui-preview-abandonment-acceptance.md`, `tui-preview-error-acceptance.md`, `tui-restore-cancel-pty-acceptance.md`, `tui-restore-success-pty-acceptance.md`, `tui-active-restore-output-failure-acceptance.md`, `tui-close-only-output-failure-acceptance.md`, `tui-both-sinks-output-failure-acceptance.md`, `tui-diagnostic-cap-acceptance.md`, `tui-root-cap-acceptance.md` | `restore-ui-controller`: `frontend-dispatch-begin` / `-reply`; `frontend-acknowledgment` / `-new` / `-clear` / `-arm` / `-input` / `-backspace` / `-ready` / `-no-refire`; `frontend-retry-policy` | The dispatch, acknowledgment and retry helpers are proved; their browser composition and shutdown controller remain unproved; crossterm key delivery, terminal emulator behavior, and `mpsc` channel semantics are trusted | Frontend controller: **tested** (state-machine + real-PTY); dispatch/acknowledgment/retry helpers **proved**; whole-controller state/transition model **deferred**; terminal/key/syscall delivery **trusted** |
+| # | Slice | Requirement IDs | Production composition and proof evidence | Native acceptance and external boundary |
+| --- | --- | --- | --- | --- |
+| 1 | Selection and frozen request | RESTORE-001/005, RESTORE-UI-002/003/004/006/011 | `RestorePlan::build` delegates to `build_selection` (exact borrowed ordered selection, ancestors, deduplication, admission and error precedence). `restore_flow::prepare` builds a `Frozen` request. `confirm_preview` moves the same owned preview into the execution branch. `execute` rebuilds the plan from that request and checks its preview summary before calling the backend. | Whole-build, selection and official-oracle tests cover selection. Preview and selective multi-root PTY tests cover frozen inputs and summary. Snapshot iteration, lookup, type classification and allocation are native facts. |
+| 2 | Traversal and parent-FD provenance | RESTORE-003/009/010/011/012/013/025 | `prepare` resolves the parent by original components among earlier nodes. `populate` uses `linux-populate-parent-slot` to borrow exactly the occupied `dirs[parent]` slot with `parent < position`. A directory is installed at its own position after its relative open. `Forward::create` arms the proved journal before charging work and calling the creation hook/syscall. | `concurrent_destination_and_parent_path_changes_preserve_anchored_semantics`, `before_create_hook_failure_cleans_possibly_created_entry`, and `attempted_descendant_side_effect_errors_cleanup_but_outer_uncertainty_is_untouched` cover the native wiring. The native controller supplies slot-installation and syscall facts. |
+| 3 | Work, fidelity, and cleanup | RESTORE-012–019/022/023 | `restore_preflight` reserves cleanup work. The chunk helpers track committed writes and `linux-completed-write-size` requires both committed bytes and observed size to equal the plan. Reverse finalization uses the cursor/fold checkpoint with root last. `cleanup_schedule_bound` and `admit_cleanup_attempt` bound journal-driven calls. | `reserved_work_composes_writes_size_finalization_and_cleanup` traces the native operation sequence, including failed admission, short/interrupted writes, size mismatch and cleanup after reverse finalization. The named-user ACL case runs with an effective UID and named ACL UID mapped in Linux. Kernel metadata and filesystem effects are external facts. |
+| 4 | Publication and cancellation | RESTORE-006/020/021/023/026/027 | `restore_with` uses the proved one-shot publication attempt and cleanup authority. Observed rename success wins a cancellation race and permits empty-wrapper cleanup. Observed rename error yields indeterminate publication. | Late-create, late-rename, cancellation-race and existing-destination tests exercise both profiles. Namespace effects are supplied by the filesystem. |
+| 5 | Frontend operation controller | RESTORE-UI-004–010/012/014 | Worker dispatch proves single-active, increasing IDs and matching-only retirement. `confirm_preview` consumes exact acknowledgment and moves the unchanged payload once. `invalidate_preview` drops the payload and clears acknowledgment. `retry_after_result` rejects unavailable outcomes. `worker::finish` uses `retain_restore_result` during drain before join and reporting. | Browser, worker and PTY tests cover abandonment, retry lockout, cancellation, full-queue drain and typed result reporting on controlled output failures. Terminal input, channel delivery and thread join remain external facts. |
 
 ## 3. The five slices
 
@@ -108,7 +99,7 @@ All other output and error choices are determined by the supplied facts.
 `build` itself accepts internal `Some([])` without candidate charges;
 `from_roots` retains its existing public `EmptySelection` guard.
 
-**Trusted native boundary (not re-proved).** The small closures in
+**Trusted native boundary.** The small closures in
 `RestorePlan::build` supply only `SnapshotState::get`,
 `SnapshotEntry::supported_restore_type`, and `Vec::try_reserve_exact`. The
 iterator adapter maps `SnapshotState::entries()` to borrowed rows. Their factual
@@ -131,71 +122,58 @@ cap precedence, borrowed identity, overlap dedup, and empty-state/internal-empty
 root behavior. Existing snapshot and official-oracle regressions remain in the
 ledger. These tests supplement the formal controller contract.
 
-**Status.** Whole-build selection refinement is **proved** (`restore-selection`:
-`gate = true`, `proved = true`). Frozen-request behavior is native-tested; its
-frontend controller refinement remains deferred. Fresh full no-cheating
-verification, traceability, native tests and CI are required for acceptance;
-this local closure does not claim a hosted Linux run or Duvet Pages publication.
+**Status.** `restore-selection` remains proved and gated for whole-build
+selection. Slice 5 supplies the frozen-preview handoff. Native tests cover the
+adapter from the retained request through plan reconstruction and summary check.
 
 ### Slice 2 — Traversal and parent-FD provenance
 
-**Obligations resolved.** `restore_with`/`prepare`/`populate` (`restore_linux.rs`)
-retain `OwnedFd` handles for parent, wrapper (if any), root, and every created
-directory in `Prepared.dirs`; `Node.parent` indexes that table. Every lookup uses
-one original byte component through `component()` (nonempty, not `.`/`..`, no
-NUL/slash), with `DIRECTORY | NOFOLLOW | CLOEXEC` directory opens and no
-`AT_FDCWD`, joined-path reopening, or `/proc/self/fd` workaround. Profile
-selection (`RESTORE-025`) happens before staging. The creation journal arms
-`PossiblyCreated` before the syscall and `Created` only on success
-(`Forward::create`). Fault injection is the private generic `Hooks` boundary:
-`Native` hooks are no-ops in production; test hooks simulate error-after-effect.
+`prepare` validates original path components and directory parents,
+then resolves each non-root path's parent among the entries already admitted
+to the node list. Slot zero belongs to the root. The creation loop uses
+`position = i + 1`. `population_parent` accepts only a strictly earlier,
+populated slot and returns the exact value borrowed from it. The root slot
+is filled before traversal. The directory branch installs the FD returned by
+the relative, no-follow open into its own slot and initializes it before
+continuing. These native assignments establish the provenance of the table
+the contract reads.
 
-**Independent model vs. proof boundary.** The invariants "the FD at
-`dirs[node.parent]` is exactly the parent directory created for that entry" and
-"each plan entry is visited exactly once, charged before action, and journaled
-before its creation syscall" are the *open* traversal/fact-provenance and
-parent-FD mapping obligations named in `docs/assurance.toml` (`linux-restoration`
-milestone comment: "Traversal/fact provenance, parent-FD mapping and broader
-controller/syscall refinement remain open") and in milestone-history item 255.
-The scalar charge/work/time helpers are proved; the mapping that ties a proved
-charge to a specific `Node`/FD and to a specific syscall is not.
+`populate` still ticks before resolving the parent. `Forward::create`
+updates the node's journal before the budget tick and syscall attempt, marks
+observed success before the after-hook, and leaves attempted entries visible
+to cleanup. The existing tests cover late errors and replacement of the
+original parent path. The proof covers the table read and the journal
+transitions. Native source and tests establish the order of table writes,
+budget checks and syscalls.
 
-**Status.** Native-tested (fault injection + official non-UTF-8/near-prefix
-fixtures, restrictive directories, outward symlink targets, parent-path
-replacement, anchored semantics); scalar helpers proved; traversal/fact
-provenance and parent-FD mapping deferred; the syscall boundary itself trusted.
+### Slice 3 — Work, fidelity, and cleanup composition
 
-### Slice 3 — Work / fidelity / cleanup composition
+`prepare` checks admission before staging. `populate` selects a bounded
+chunk, commits observed positive progress within the selected slice, and
+retries interrupted writes under the existing forward budget. It passes the
+final committed offset to `completed_file_size_matches`, which requires the
+offset and the observed `fstat` size to agree with the plan. The reverse
+directory loop still interleaves ticks, `finish_fd`, and cursor transitions,
+ending with root finalization. Before publication, a handled failure passes
+the journal and retained directories to `cleanup_schedule_bound`. Each
+cleanup action independently consumes an admitted attempt before its hook
+or syscall.
 
-**Obligations resolved.** `populate`/`init_dir`/`finish_fd`/`clear_acl`/
-`cleanup_call` compose reservation (preflight), regular-file write with
-short/Interrupted/zero handling, size verification (`file_size_matches`),
-reverse finalization (`advance_finalization_cursor`, root last), ACL absence
-gating (`record_acl_absence`), and cleanup scheduling (`admit_cleanup_attempt`,
-`cleanup_schedule_bound`). Native tests exercise exact/over limits,
-negative/fractional timestamps, restrictive modes, inherited named-user/default
-ACL clearing, and cleanup faults that continue without hiding the original error.
-Every reported warning/uncertain candidate is preserved in `Cleanup`/
-`Unpublished.uncertain_outer`.
+The registered regression
+`reserved_work_composes_writes_size_finalization_and_cleanup` runs this
+sequence through the native backend. It rejects an insufficient cleanup
+reservation before staging, observes interrupted and short writes followed
+by size verification and reverse finalization, injects a reported write
+without file data to exercise size rejection, and fails the receipt stat
+after root finalization to check the exact admitted cleanup attempts.
+Existing limit, time, ACL and cleanup-fault tests provide additional
+native coverage.
 
-**Native ACL acceptance.** `docs/restore-linux-implementation.md` records that
-the named-user ACL inheritance test requires the effective UID *and* UID 1001 to
-be mapped in the test process user namespace: a sandbox mapping only UID 1000
-cannot install the ACL and would fail setup, so the exact test must execute
-with the necessary UID mappings rather than skip. This is a **native-test
-requirement**, not a proof; the slice must keep it non-skipped in hosted Linux
-assurance.
-
-**Independent model vs. proof boundary.** Each proof is a single scalar or
-transition helper (`commit_write_chunk`, `advance_finalization_cursor`,
-`file_size_matches`, `record_acl_absence`, `admit_cleanup_attempt`,
-`cleanup_schedule_bound`). None of them proves the whole
-"reservation → write → verify size → reverse finalize → schedule cleanup"
-sequence, the truthfulness of a write/`fstat`/`chmod` syscall result, or that the
-preflight summary accounts for every allocation. That composition is deferred.
-
-**Status.** Native-tested (fault/limits/metadata/ACL/cleanup groups); helpers
-proved; whole composition deferred; kernel/filesystem effects trusted.
+The ACL test installs a real named-user default ACL and checks absence on
+the published directories and file. The named UID is the effective UID
+plus one (1001 when the effective UID is 1000). A namespace mapping only
+the effective UID fails setup. Hosted assurance records the actual UID
+mapping and requires the exact test to report a pass without a skip.
 
 ### Slice 4 — Publication and cancellation
 
@@ -229,52 +207,35 @@ trusted.
 
 ### Slice 5 — Frontend operation controller
 
-**Obligations resolved.** `Worker` (`crates/tui/src/worker.rs`) enforces
-capacity-one request/reply queues and strictly increasing operation IDs
-(`send` rejects `active.is_some()` or `id <= last`), so a stale reply cannot
-finalize the current operation (`browser.rs::dispatch_reply` drops non-matching
-IDs). `restore_flow::execute` re-checks the frozen summary; snapshot/roots/
-destination changes disarm the acknowledgment; exact `restore`+Enter fires one
-`Command::Execute` (`preview_enter_transition`). `retry_allowed` admits only
-definite `Unpublished` with `uncertain_outer.is_none()`; published, uncertain,
-and unavailable outcomes disable retry. The cancel→close→drain→join order
-(`terminal.rs::interact` closes the worker sender before teardown; `Worker::
-shutdown` drains replies then joins) covers q-triggered, close-only, and
-both-sinks output failures.
+The capacity-one worker and browser retire matching operation IDs only. The
+browser arms acknowledgment after the concrete preview is drawn and queued
+input drains. The `confirm_preview` contract requires Enter, an owned preview,
+and exact acknowledgment. It returns the unchanged preview for dispatch
+while clearing both the pending preview slot and acknowledgment. The native
+adapter constructs `Command::Execute` from that preview's `Frozen` value.
+The worker rebuilds the plan and checks the saved summary.
 
-**Independent model vs. proof boundary.** `restore-ui-controller` in
-`docs/assurance.toml` registers the cross-platform helper contracts used in
-production. `frontend_dispatch` proves single-active admission, increasing IDs
-and matching-only reply retirement. `frontend_ack` models the arm, seven-byte
-buffer and length: input is bounded, readiness requires the exact ASCII word,
-clear disarms/empties, and successful confirmation consumes the arm and text so
-later Enter/edit transitions cannot refire until rearming. The TUI delegates
-its acknowledgment transitions and browser Enter consumption to this model,
-retaining its borrowed ASCII `text()` rendering surface. `frontend_retry`
-models the three backend outcome kinds plus outer-candidate uncertainty; only
-definite Unpublished admits retry. The native Linux adapter maps backend facts
-to that model without inspecting the destination. UI-010 trace attendance here
-covers outcome classification only; it proves no rendering/escaping property.
+Snapshot and selection changes and leaving the preview call
+`invalidate_preview`, which clears the preview and acknowledgment together.
+The destination is fixed at browser entry, so switching destinations requires
+a new browser session with empty preview state. An unsuccessful preview or
+an abandoned in-flight reply cannot arm a request. `retry_after_result`
+admits only a definite unpublished backend result, including when the
+browser learns a result is unavailable.
 
-The milestone's existing `gate = true` / `proved = true` flags retain this
-helper scope. The full state/transition model tying these helpers to browser
-snapshot/roots/destination-change disarming, exact Enter-to-Execute dispatch,
-unavailable-result retry lockout, cancel/close/drain/join and result retention
-is **not proved**. Existing tests are state-machine and real-PTY evidence
-(`docs/tui-restore-retry-lockout-acceptance.md`,
-`docs/tui-unpublished-retry-acceptance.md`,
-`docs/tui-unavailable-result-report-acceptance.md`,
-`docs/tui-active-restore-shutdown-acceptance.md`,
-`docs/tui-preview-abandonment-acceptance.md`,
-`docs/tui-preview-error-acceptance.md`,
-`docs/tui-restore-cancel-pty-acceptance.md`, and the q-triggered/close-only/
-both-sinks output-failure records). Any specifically missing event-loop case
-would be a new test in a later stage, not a claim here. Input-PTY hangup
-(issue #2) remains deferred.
-
-**Status.** Dispatch, acknowledgment and retry helper contracts proved;
-frontend composition native-tested (state machine + real PTY), whole-controller
-model deferred; terminal/key/channel delivery trusted.
+`terminal::interact` closes the worker request path after setting cancellation
+and before terminal teardown. `Worker::shutdown` drains the reply queue before
+joining. The production drain folds typed outcomes with the verified
+`retain_restore_result` transition, so an unavailable observation preserves
+a previously retained result. `worker::finish` carries the retained typed
+outcome through fallback reporting and controlled shutdown errors.
+`closed_requests_are_drained_before_join_even_with_full_reply_queue`,
+`injected_event_failure_while_execute_is_held_retains_synthetic_typed_result`,
+`active_execute_worker_loss_reports_unavailable_with_escaped_destination`,
+and the [active shutdown](tui-active-restore-shutdown-acceptance.md)
+and [active output failure](tui-active-restore-output-failure-acceptance.md)
+PTY records cover the native order and reporting. Input-PTY hangup (issue #2)
+remains deferred.
 
 ## 4. External syscall-adapter / platform / filesystem assumptions
 
@@ -305,28 +266,26 @@ Non-release follow-ups (already tracked, not reopened): input-PTY hangup
 fidelity / hard links / special files, crash durability/recovery, and the held
 overlay/distributed-filesystem and hostile-writer contracts.
 
-## 5. Acceptance gates to be earned
+## 5. Gates and acceptance receipts
 
-The milestone ids below are real entries in `docs/assurance.toml`. Selection's
-whole-build refinement is earned; the other controller gates remain pending.
+- `restore-selection` retains `gate = true` and `proved = true` for the
+  production whole-build contract and its native selection facts.
+- `restore-ui-controller` retains `gate = true` and `proved = true` for the
+  production-linked dispatch, acknowledgment, preview, retry and
+  result-retention helpers. Browser, worker and terminal integration also
+  uses the named native evidence above.
+- `linux-restoration` retains `gate = false` and `proved = false`. The
+  registered checkpoints and regressions cover bounded project-owned
+  transitions. Full native controller and syscall refinement remains deferred.
 
-- **`restore-selection`** — `gate = true`, `proved = true`. The extracted
-  production `build_selection` contract discharges the membership/ancestor/
-  ordered-dedup/budget/error refinement (slice 1) under the named native
-  snapshot/container/type/allocator boundary. The frozen-request frontend
-  remains outside this milestone.
-- **`linux-restoration`** — currently `gate = false`, `proved = false`; its 17
-  registered proofs (`linux-write-*`, `linux-finalization-order`,
-  `linux-regular-file-size-check`, `linux-acl-clear-evidence`,
-  `linux-cleanup-*`, `linux-publication-*`, `linux-outer-stage-decision`,
-  `linux-*-preflight`, `linux-forward-work`, `linux-restore-time-validation`,
-  `linux-name-metadata-charge`) are scalar helpers. Earned by adding the missing
-  traversal/fact-provenance, parent-FD mapping, and syscall-refinement
-  obligations (slices 2–4) and setting `gate = true`, `proved = true`.
-- **New `RESTORE-UI-*` milestone** (not yet present) — slice 5 has no ledger
-  milestone. Earned by adding a bounded frontend state/transition milestone and
-  proving the dispatch/acknowledgment/cancel-close-drain-join/retention model
-  against `browser.rs`/`worker.rs`/`restore_flow.rs`.
-- **Hosted Linux assurance + Duvet Pages** — every earned slice needs a fresh
-  pinned hosted `cargo xtask ci` run plus Duvet publication, and the named-user
-  ACL test must execute (UID 1001 mapped) rather than skip.
+The prior head `1324eb4` passed hosted Linux assurance. Its PR run logged
+2,047 / 3,183 / 1,450 Verus checks with zero errors and a successful
+`inherited_acl_is_removed_before_widened_final_permissions` test.
+The prior review identified the composition gaps addressed here.
+[Linux job log](https://github.com/ajrudzitis/duplinaut/actions/runs/50584371434/job/156084272578) ·
+[Prior PR review](https://github.com/ajrudzitis/duplinaut/pull/11#pullrequestreview-6428472973)
+
+The new Linux-gated code requires hosted verification. The final Linux
+receipt and independent review of this composition are pending. The workflow
+retains PR Duvet reports as artifacts and publishes Pages after a successful
+push to `main`.

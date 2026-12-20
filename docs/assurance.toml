@@ -1088,30 +1088,21 @@ tests = [
 [[milestone]]
 id = "restore-ui-controller"
 gate = true
-requirements = ["RESTORE-UI-004", "RESTORE-UI-006", "RESTORE-UI-007", "RESTORE-UI-009", "RESTORE-UI-010"]
+requirements = ["RESTORE-UI-004", "RESTORE-UI-006", "RESTORE-UI-007", "RESTORE-UI-009", "RESTORE-UI-010", "RESTORE-UI-012"]
 specified = true
 implemented = true
 proved = true
 tested = true
 reviewed = true
 proof_required = true
-# Slice 5 helper contracts: worker dispatch, bounded acknowledgment and retry.
-# Flags retain their existing helper-scoped meaning, not full slice closure.
-# Dispatch proves successful-ID growth, single-active admission and matching-only
-# reply retirement. Acknowledgment proves exact ASCII readiness, bounded editing,
-# clearing and one-shot consumption; retry admits only definite Unpublished.
-# Production Worker and TUI acknowledgment/retry adapters call these transitions.
-# UI-010 attendance covers outcome classification only, not rendering/escaping.
-# Still open: frozen snapshot/roots/destination/summary retention (UI-006),
-# cancellation-token/running/cancellation-requested controller refinement
-# (UI-007), browser snapshot/roots/destination-change disarming and exact
-# restore+Enter -> Command::Execute composition (UI-004), backend/profile
-# rejection (UI-005), typed outcomes (UI-008), unavailable-result lockout and
-# broader retry/recovery composition (UI-009), cancel-close-drain-join/result
-# retention (UI-012), escaped identities (UI-010), metadata bounds/ownership
-# (UI-011), read-only source/secret protection (UI-013), and full frontend
-# acceptance evidence (UI-014). These remain native-tested, not proved here.
-# Terminal/key/channel delivery, spawn and JoinHandle remain trusted boundaries.
+# Helper scope: monotonic single-active dispatch, exact bounded acknowledgment,
+# moving or invalidating an owned preview, definite-only retry including
+# unavailable results, and typed-result retention. The TUI invokes these
+# transitions from dispatch, preview confirmation, outcome handling and drain.
+# Native lifecycle tests cover cancellation, close, teardown, drain and join.
+# UI-010 proof attendance covers policy classification. Diagnostic rendering,
+# terminal events, and the remaining browser/worker integration have native
+# evidence. Terminal/key/channel delivery, spawn and join are external boundaries.
 implementations = [
   { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin" },
   { path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply" },
@@ -1121,9 +1112,19 @@ implementations = [
   { path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_allowed" },
   { path = "crates/tui/src/restore_flow.rs", symbol = "take_confirmation" },
   { path = "crates/tui/src/restore_flow.rs", symbol = "retry_allowed" },
-  { path = "crates/tui/src/browser.rs", symbol = "take_confirmation" }
+  { path = "crates/tui/src/browser.rs", symbol = "take_confirmation" },
+  { path = "crates/core/src/verified/frontend_controller.rs", symbol = "confirm_preview" },
+  { path = "crates/core/src/verified/frontend_controller.rs", symbol = "invalidate_preview" },
+  { path = "crates/core/src/verified/frontend_controller.rs", symbol = "retain_restore_result" },
+  { path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_after_result" },
+  { path = "crates/tui/src/browser.rs", symbol = "preview_enter_transition" },
+  { path = "crates/tui/src/worker.rs", symbol = "finish" }
 ]
 proofs = [
+  { id = "frontend-preview-confirmation", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_controller.rs", symbol = "confirm_preview", kind = "contract" },
+  { id = "frontend-preview-invalidation", requirement = "RESTORE-UI-004", path = "crates/core/src/verified/frontend_controller.rs", symbol = "invalidate_preview", kind = "contract" },
+  { id = "frontend-typed-result-retention", requirement = "RESTORE-UI-012", path = "crates/core/src/verified/frontend_controller.rs", symbol = "retain_restore_result", kind = "contract" },
+  { id = "frontend-unavailable-retry-lockout", requirement = "RESTORE-UI-009", path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_after_result", kind = "contract" },
   { id = "frontend-dispatch-begin", requirement = "RESTORE-UI-006", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "try_begin", kind = "contract" },
   { id = "frontend-dispatch-reply", requirement = "RESTORE-UI-007", path = "crates/core/src/verified/frontend_dispatch.rs", symbol = "note_reply", kind = "contract" },
   { id = "frontend-retry-policy", requirement = "RESTORE-UI-009", path = "crates/core/src/verified/frontend_retry.rs", symbol = "retry_allowed", kind = "contract" },
@@ -1138,6 +1139,8 @@ proofs = [
 ]
 tests = [
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_idle_sets_active_and_last" },
+  { package = "duplicity-tui", name = "browser::key_event_tests::only_press_events_change_and_confirm_restore_acknowledgment" },
+  { package = "duplicity-tui", name = "worker::tests::closed_requests_are_drained_before_join_even_with_full_reply_queue" },
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_when_active_fails" },
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::begin_with_stale_id_fails" },
   { package = "duplicity-core", name = "verified::frontend_dispatch::tests::matching_reply_clears_active_and_preserves_last" },
@@ -1164,8 +1167,8 @@ proved = true
 tested = true
 reviewed = true
 proof_required = true
-# Whole build selection refinement; destination/filesystem and frozen-request
-# frontend obligations remain pending. Snapshot/iterator/lookup/type facts and
+# Whole build selection refinement. The frontend gate owns frozen-request
+# transitions. Snapshot/iterator/lookup/type facts and
 # Vec/allocator/layout are the documented native boundary (see Slice 1 plan).
 implementations = [{ path = "crates/core/src/restore_plan.rs", symbol = "build" }]
 proofs = [
@@ -1858,13 +1861,18 @@ specified = true
 implemented = true
 proved = false
 tested = true
-# Linux scoped checkpoints are independently accepted. Traversal/fact provenance,
-# parent-FD mapping and broader controller/syscall refinement remain open.
+# Scope includes the prior-slot FD lookup, creation journal, completed-write
+# size agreement, reverse finalization and cleanup accounting. Native fault
+# tests pin the interleaved operation sequence. Hosted assurance records exact
+# named-user POSIX ACL attendance separately. Full controller/syscall refinement
+# remains open.
 reviewed = true
 proof_required = true
 # Native acceptance only; exact controller/kernel refinement remains pending.
-implementations = [{ path = "crates/core/src/restore_linux.rs", symbol = "restore_with" }, { path = "crates/core/src/restore_linux.rs", symbol = "clear_acl" }, { path = "crates/core/src/verified/restore_acl.rs", symbol = "record_acl_absence" }, { path = "crates/core/src/verified/restore_staging.rs", symbol = "decide_outer_stage" }, { path = "crates/core/src/restore_linux.rs", symbol = "cleanup_call" }, { path = "crates/core/src/verified/restore_cleanup.rs", symbol = "admit_cleanup_attempt" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "advance_write_offset" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "next_write_chunk_end" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "commit_write_chunk" }, { path = "crates/core/src/verified/restore_finalize.rs", symbol = "advance_finalization_cursor" }, { path = "crates/core/src/verified/restore_file_size.rs", symbol = "file_size_matches" }, { path = "crates/core/src/verified/restore_work.rs", symbol = "decrement_forward_work" }, { path = "crates/core/src/verified/restore_publication.rs", symbol = "decide_publication_cleanup" }, { path = "crates/core/src/verified/restore_publication_attempt.rs", symbol = "advance_publication_attempt" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "restore_preflight" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "cleanup_schedule_bound" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "charge_name_metadata" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "advance_restore_preflight_summary" }, { path = "crates/core/src/verified/restore_time.rs", symbol = "validate_restore_time" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_entry_attempted" }, { path = "crates/core/src/verified/restore_parent.rs", symbol = "paths_share_components" }]
+implementations = [{ path = "crates/core/src/restore_linux.rs", symbol = "restore_with" }, { path = "crates/core/src/restore_linux.rs", symbol = "clear_acl" }, { path = "crates/core/src/verified/restore_acl.rs", symbol = "record_acl_absence" }, { path = "crates/core/src/verified/restore_staging.rs", symbol = "decide_outer_stage" }, { path = "crates/core/src/restore_linux.rs", symbol = "cleanup_call" }, { path = "crates/core/src/verified/restore_cleanup.rs", symbol = "admit_cleanup_attempt" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "advance_write_offset" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "next_write_chunk_end" }, { path = "crates/core/src/verified/restore_write.rs", symbol = "commit_write_chunk" }, { path = "crates/core/src/verified/restore_finalize.rs", symbol = "advance_finalization_cursor" }, { path = "crates/core/src/verified/restore_file_size.rs", symbol = "file_size_matches" }, { path = "crates/core/src/verified/restore_work.rs", symbol = "decrement_forward_work" }, { path = "crates/core/src/verified/restore_publication.rs", symbol = "decide_publication_cleanup" }, { path = "crates/core/src/verified/restore_publication_attempt.rs", symbol = "advance_publication_attempt" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "restore_preflight" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "cleanup_schedule_bound" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "charge_name_metadata" }, { path = "crates/core/src/verified/restore_budget.rs", symbol = "advance_restore_preflight_summary" }, { path = "crates/core/src/verified/restore_time.rs", symbol = "validate_restore_time" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt" }, { path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_entry_attempted" }, { path = "crates/core/src/verified/restore_parent.rs", symbol = "paths_share_components" }, { path = "crates/core/src/verified/restore_parent.rs", symbol = "population_parent" }, { path = "crates/core/src/verified/restore_file_size.rs", symbol = "completed_file_size_matches" }, { path = "crates/core/src/restore_linux.rs", symbol = "populate" }]
 proofs = [
+  { id = "linux-populate-parent-slot", requirement = "RESTORE-010", path = "crates/core/src/verified/restore_parent.rs", symbol = "population_parent", kind = "contract" },
+  { id = "linux-completed-write-size", requirement = "RESTORE-017", path = "crates/core/src/verified/restore_file_size.rs", symbol = "completed_file_size_matches", kind = "contract" },
   { id = "linux-parent-component-equality", requirement = "RESTORE-012", path = "crates/core/src/verified/restore_parent.rs", symbol = "paths_share_components", kind = "contract" },
   { id = "linux-parent-index-resolution", requirement = "RESTORE-012", path = "crates/core/src/verified/restore_parent.rs", symbol = "resolve_parent_index", kind = "lemma" },
   { id = "linux-creation-journal", requirement = "RESTORE-012", path = "crates/core/src/verified/restore_journal.rs", symbol = "journal_phase_after_attempt", kind = "contract" },
@@ -1904,6 +1912,7 @@ tests = [
   { package = "duplicity-core", name = "restore_linux::tests::publication_side_effect_errors_never_run_modifying_cleanup" },
   { package = "duplicity-core", name = "restore_linux::tests::cancellation_rename_race_success_wins_and_wrapper_cleanup_warns" },
   { package = "duplicity-core", name = "restore_linux::tests::short_interrupted_zero_writes_and_forward_faults_keep_cleanup_reserved" },
+  { package = "duplicity-core", name = "restore_linux::tests::reserved_work_composes_writes_size_finalization_and_cleanup" },
   { package = "duplicity-core", name = "restore_linux::tests::write_offset_transition_rejects_zero_and_out_of_range_progress" },
   { package = "duplicity-core", name = "restore_linux::tests::write_chunk_boundary_never_exceeds_remaining_bytes_or_chunk_limit" },
   { package = "duplicity-core", name = "restore_linux::tests::write_chunk_commit_binds_progress_to_exact_selected_slice" },

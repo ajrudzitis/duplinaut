@@ -1,5 +1,5 @@
-//! Definite-only retry admission; backend facts and unavailable-result handling
-//! are supplied by the native frontend, not inferred from destination inspection.
+//! Definite-only retry admission for the native frontend's observed backend
+//! outcome, including an unavailable result.
 use vstd::prelude::*;
 
 verus! {
@@ -37,6 +37,22 @@ pub fn retry_allowed(kind: RestoreOutcomeKind) -> (result: bool)
     match kind {
         RestoreOutcomeKind::Unpublished(u) => !u.uncertain_outer,
         _ => false,
+    }
+}
+
+//= docs/parsing-requirements.md#restore-ui-009
+//= type=implementation
+//# The frontend MUST refrain from automatic retry, rollback, destination inspection-based outcome promotion or modifying cleanup after publication uncertainty or an unavailable worker outcome.
+pub fn retry_after_result(outcome: Option<RestoreOutcomeKind>) -> (result: bool)
+    ensures
+        result == match outcome {
+            Some(kind) => retry_allowed_model(kind),
+            None => false,
+        },
+{
+    match outcome {
+        Some(kind) => retry_allowed(kind),
+        None => false,
     }
 }
 

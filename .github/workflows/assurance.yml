@@ -55,6 +55,20 @@ jobs:
           source tools/env.sh
           cargo xtask ci 2>&1 | tee target/ci-logs/ci.log
 
+      - name: Record named-user ACL acceptance
+        run: |
+          set -euo pipefail
+          source tools/env.sh
+          {
+            uid=$(id -u)
+            printf 'Effective UID: %s; named ACL UID: %s\n' "$uid" "$((uid + 1))"
+            cat /proc/self/uid_map
+            cargo test --locked -p duplicity-core --lib \
+              restore_linux::tests::inherited_acl_is_removed_before_widened_final_permissions \
+              -- --exact --nocapture
+          } 2>&1 | tee target/ci-logs/named-user-acl.log
+          grep -Fxq 'test restore_linux::tests::inherited_acl_is_removed_before_widened_final_permissions ... ok' target/ci-logs/named-user-acl.log
+
       - name: Prepare the Duvet report for GitHub Pages
         if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |

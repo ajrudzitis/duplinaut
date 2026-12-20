@@ -11,6 +11,7 @@ use duplicity_core::{
     chain::SetKind,
     reader::{OpenPgpError, ReaderError, ValidatedSnapshot},
     source::{Cancellation, ObjectSource, SourceError},
+    verified::frontend_retry::retry_after_result,
 };
 use ratatui::{
     layout::{Constraint, Layout},
@@ -111,8 +112,12 @@ fn escaped_prompt_path(input: &str, limit: usize) -> String {
         bounded
     }
 }
-fn take_confirmation(ack: &mut Acknowledgment, code: KeyCode) -> bool {
-    code == KeyCode::Enter && ack.ready() && ack.take_confirmation()
+fn take_confirmation<T>(
+    ack: &mut Acknowledgment,
+    preview: &mut Option<T>,
+    code: KeyCode,
+) -> Option<T> {
+    ack.take_confirmation(preview, code == KeyCode::Enter)
 }
 fn active_key_transition(
     code: KeyCode,
@@ -194,7 +199,7 @@ fn preview_transition(
     ack: &mut Acknowledgment,
     status: &mut String,
 ) {
-    ack.clear();
+    ack.invalidate_preview(preview);
     if *abandoning {
         *status = "Preview abandoned; nothing staged.".into();
         *abandoning = false;
@@ -266,15 +271,10 @@ fn preview_enter_transition(
     if code != KeyCode::Enter {
         return Ok(false);
     }
-    if !take_confirmation(state.ack, code) {
+    let Some(preview) = take_confirmation(state.ack, state.preview, code) else {
         *state.status = "Acknowledgment must be exactly restore, then Enter.".into();
         return Ok(false);
-    }
-    let frozen = state
-        .preview
-        .take()
-        .expect("preview exists in preview key state")
-        .frozen;
+    };
     *state.serial = state
         .serial
         .checked_add(1)
@@ -282,7 +282,7 @@ fn preview_enter_transition(
     *state.cancel = Cancellation::default();
     execute(Command::Execute {
         id: *state.serial,
-        frozen,
+        frozen: preview.frozen,
         cancel: state.cancel.clone(),
     })?;
     *state.active = Some(*state.serial);
@@ -332,7 +332,7 @@ fn outcome_transition(
             *known_outcome = Some(value);
         }
         Err(_) => {
-            *retry = false;
+            *retry = retry_after_result(None);
             *status =
                 "Restore request failed before a typed backend result; inspection required, retries disabled."
                     .into();
@@ -354,6 +354,7 @@ mod key_event_tests {
     //# The frontend MUST start at most one restoration operation only when its displayed successful `r` preview receives the exact ASCII acknowledgment `restore` followed by Enter, and MUST clear that acknowledgment and disarm confirmation when its snapshot, roots or destination changes or the user leaves that preview.
     fn only_press_events_change_and_confirm_restore_acknowledgment() {
         let mut ack = Acknowledgment::default();
+        let mut preview = Some(String::from("frozen request"));
         ack.arm();
 
         for kind in [KeyEventKind::Repeat, KeyEventKind::Release] {
@@ -361,7 +362,7 @@ mod key_event_tests {
             assert_eq!(pressed_key(event(KeyCode::Enter, kind)), None);
         }
         assert_eq!(ack.text(), "");
-        assert!(!take_confirmation(&mut ack, KeyCode::Enter));
+        assert!(take_confirmation(&mut ack, &mut preview, KeyCode::Enter).is_none());
 
         for character in "restore".chars() {
             let Some(KeyCode::Char(accepted)) =
@@ -373,10 +374,24 @@ mod key_event_tests {
         }
         assert!(ack.ready());
         let enter = pressed_key(event(KeyCode::Enter, KeyEventKind::Press)).unwrap();
-        assert!(take_confirmation(&mut ack, enter));
+        assert_eq!(
+            take_confirmation(&mut ack, &mut preview, enter).as_deref(),
+            Some("frozen request")
+        );
         assert_eq!(ack.text(), "");
         assert!(!ack.armed());
-        assert!(!take_confirmation(&mut ack, enter));
+        assert!(take_confirmation(&mut ack, &mut preview, enter).is_none());
+
+        preview = Some(String::from("replacement request"));
+        ack.arm();
+        for character in "restore".chars() {
+            ack.input(character);
+        }
+        ack.invalidate_preview(&mut preview);
+        assert!(preview.is_none());
+        assert_eq!(ack.text(), "");
+        assert!(!ack.armed());
+        assert!(take_confirmation(&mut ack, &mut preview, enter).is_none());
     }
 }
 //= docs/parsing-requirements.md#restore-ui-004
@@ -470,6 +485,7 @@ pub fn run_configured(
                                     status="Metadata only. a selects full anchor; Enter selects exact target scan.".into();
                                 }
                                 Reply::Snapshot { value, .. } => {
+                                    ack.invalidate_preview(&mut preview);
                                     marked.clear();
                                     status=format!("Validated snapshot: {} entries, {} payload bytes. p read-only; r executable preview.",value.state().len(),value.state().payload_bytes());
                                     snapshot = Some(value);
@@ -477,8 +493,7 @@ pub fn run_configured(
                                 Reply::ReadFailure { error, .. } if needs_unlock(&error) => {
                                     snapshot = None;
                                     marked.clear();
-                                    preview = None;
-                                    ack.clear();
+                                    ack.invalidate_preview(&mut preview);
                                     read_credentials = None;
                                     pending_unlock_scan = selected_scan;
                                     credential_prompt = Some(CredentialPrompt::new());
@@ -490,8 +505,7 @@ pub fn run_configured(
                                 Reply::ReadFailure { error, .. } => {
                                     snapshot = None;
                                     marked.clear();
-                                    preview = None;
-                                    ack.clear();
+                                    ack.invalidate_preview(&mut preview);
                                     status = safe_read_error(&error).into();
                                 }
                                 Reply::Preview { .. } => {
@@ -513,9 +527,8 @@ pub fn run_configured(
                     }
                     Err(mpsc::TryRecvError::Disconnected) if active.is_some() => {
                         active = None;
-                        preview = None;
-                        ack.clear();
-                        retry = false;
+                        ack.invalidate_preview(&mut preview);
+                        retry = retry_after_result(None);
                         document = Some(
                         crate::restore_flow::unavailable(destination.as_deref(), Some(serial))
                             .unwrap_or_else(|_| {
@@ -679,7 +692,7 @@ pub fn run_configured(
                             read_credentials = None;
                             snapshot = None;
                             marked.clear();
-                            ack.clear();
+                            ack.invalidate_preview(&mut preview);
                             status = "Archive unlock cancelled; no snapshot was created.".into();
                             drain_queued_prompt_events(
                                 || event::poll(Duration::ZERO),
@@ -718,6 +731,7 @@ pub fn run_configured(
                             active = Some(serial);
                             snapshot = None;
                             marked.clear();
+                            ack.invalidate_preview(&mut preview);
                             status = "Reading and validating the selected snapshot; credentials stay hidden.".into();
                         }
                     }
@@ -726,8 +740,7 @@ pub fn run_configured(
                 if preview.is_some() {
                     match code {
                         KeyCode::Esc | KeyCode::Char('q') => {
-                            preview = None;
-                            ack.clear();
+                            ack.invalidate_preview(&mut preview);
                             status = "Restore preview abandoned; nothing staged.".into();
                         }
                         KeyCode::Up => offset = offset.saturating_sub(1),
@@ -800,6 +813,7 @@ pub fn run_configured(
                 match code {
                     KeyCode::Char('q') => break,
                     KeyCode::Esc => {
+                        ack.invalidate_preview(&mut preview);
                         snapshot = None;
                         marked.clear();
                         scan_confirm = false;
@@ -826,6 +840,7 @@ pub fn run_configured(
                             status = "Selection limit: 1024 roots.".into();
                             continue;
                         }
+                        ack.invalidate_preview(&mut preview);
                         status = format!(
                             "{} marked roots. p read-only; r freezes selection and destination.",
                             marked.len()
@@ -880,9 +895,8 @@ pub fn run_configured(
                                 retire_read_operation(cancel, &mut serial, &mut active)?;
                                 snapshot = None;
                                 marked.clear();
-                                preview = None;
                                 document = None;
-                                ack.clear();
+                                ack.invalidate_preview(&mut preview);
                                 read_credentials = None;
                                 pending_unlock_scan = Some((full, target));
                                 selected_scan = Some((full, target));

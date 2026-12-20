@@ -16,7 +16,7 @@ use crate::{
             RestorePreflightSummary,
         },
         restore_cleanup::admit_cleanup_attempt,
-        restore_file_size::file_size_matches,
+        restore_file_size::completed_file_size_matches,
         restore_finalize::{
             advance_finalization_cursor, start_finalization, FinalizationCursor, FinalizationEvent,
         },
@@ -24,7 +24,7 @@ use crate::{
         restore_journal::{
             journal_entry_attempted, journal_phase_after_attempt, JournalPhase as Journal,
         },
-        restore_parent::paths_share_components,
+        restore_parent::{paths_share_components, population_parent},
         restore_publication::{
             decide_publication_cleanup, PublicationCleanup, PublicationDecision,
         },
@@ -527,7 +527,7 @@ fn init_dir(fd: BorrowedFd<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(), C
     }
     Ok(())
 }
-fn verify(stat: &Stat, entry: &SnapshotEntry) -> Result<(), Cause> {
+fn verify(stat: &Stat, entry: &SnapshotEntry, written: Option<u64>) -> Result<(), Cause> {
     let kind = match entry.entry_type() {
         EntryType::Directory => FileType::Directory,
         EntryType::Regular => FileType::RegularFile,
@@ -546,7 +546,7 @@ fn verify(stat: &Stat, entry: &SnapshotEntry) -> Result<(), Cause> {
             .content()
             .and_then(|content| u64::try_from(content.len()).ok());
         let observed = u64::try_from(stat.st_size).ok();
-        if !matches!(expected, Some(size) if file_size_matches(size, observed)) {
+        if !matches!(expected, Some(size) if completed_file_size_matches(size, written, observed)) {
             return Err(Cause::Fidelity);
         }
     }
@@ -555,6 +555,7 @@ fn verify(stat: &Stat, entry: &SnapshotEntry) -> Result<(), Cause> {
 fn finish_fd(
     fd: BorrowedFd<'_>,
     entry: &SnapshotEntry,
+    written: Option<u64>,
     w: &mut Forward<'_, impl Hooks>,
 ) -> Result<(), Cause> {
     clear_acl(fd, entry.entry_type() == EntryType::Directory, w)?;
@@ -563,7 +564,7 @@ fn finish_fd(
     })?;
     let ts = times(entry.mtime())?;
     w.call(Op::SetTime, || fs::futimens(fd, &ts))?;
-    verify(&w.call(Op::Stat, || fs::fstat(fd))?, entry)
+    verify(&w.call(Op::Stat, || fs::fstat(fd))?, entry, written)
 }
 //= docs/parsing-requirements.md#restore-001
 //= type=implementation
@@ -599,7 +600,10 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
     for i in 0..p.nodes.len() {
         w.tick()?;
         let node = &mut p.nodes[i];
-        let parent = fd(&p.dirs, node.parent)?;
+        let position = i + 1;
+        let parent = population_parent(&p.dirs, position, node.parent)
+            .ok_or(Cause::InvalidPlan)?
+            .as_fd();
         match node.entry.entry_type() {
             EntryType::Directory => {
                 w.create(Op::CreateDirectory, &mut node.journal, || {
@@ -623,8 +627,8 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
                         Mode::empty(),
                     )
                 })?;
-                p.dirs[i + 1] = Some(child);
-                init_dir(fd(&p.dirs, i + 1)?, w)?;
+                p.dirs[position] = Some(child);
+                init_dir(fd(&p.dirs, position)?, w)?;
             }
             EntryType::Regular => {
                 let file = w.create(Op::CreateFile, &mut node.journal, || {
@@ -659,7 +663,7 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
                         Err(e) => return Err(e),
                     }
                 }
-                finish_fd(file.as_fd(), node.entry, w)?;
+                finish_fd(file.as_fd(), node.entry, u64::try_from(offset).ok(), w)?;
             }
             EntryType::Symlink => {
                 let target = node.target.as_ref().ok_or(Cause::InvalidPlan)?;
@@ -675,6 +679,7 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
                         fs::statat(parent, node.name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)
                     })?,
                     node.entry,
+                    None,
                 )?;
                 let mut buffer = [0u8; 4096];
                 let n = w.call(Op::ReadLink, || {
@@ -697,7 +702,7 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
                 FinalizationEvent::BeginDirectory { index: i },
             )
             .ok_or(Cause::Fidelity)?;
-            finish_fd(fd(&p.dirs, i + 1)?, p.nodes[i].entry, w)?;
+            finish_fd(fd(&p.dirs, i + 1)?, p.nodes[i].entry, None, w)?;
             finalization = advance_finalization_cursor(
                 finalization,
                 FinalizationEvent::CommitDirectory { index: i },
@@ -723,7 +728,7 @@ fn populate(p: &mut Prepared<'_>, w: &mut Forward<'_, impl Hooks>) -> Result<(),
     finalization = advance_finalization_cursor(finalization, FinalizationEvent::BeginRoot)
         .ok_or(Cause::Fidelity)?;
     if let Some(root) = p.root {
-        finish_fd(fd(&p.dirs, 0)?, root, w)?;
+        finish_fd(fd(&p.dirs, 0)?, root, None, w)?;
     } else {
         let root = fd(&p.dirs, 0)?;
         clear_acl(root, true, w)?;
@@ -1970,6 +1975,169 @@ mod tests {
         );
         assert_eq!(stdfs::read_dir(&temp.0).unwrap().count(), 0);
     }
+
+    #[test]
+    //= docs/parsing-requirements.md#restore-017
+    //= type=test
+    //# Before publication the backend MUST verify each created entry's supported type, ordinary permissions and exact mtime, and each regular file's complete size, against the restore plan.
+    //= docs/parsing-requirements.md#restore-022
+    //= type=test
+    //# On a handled failure or observed cancellation before any publication attempt, cleanup MUST attempt removal of journaled definitely-created or possibly-created entries inside exclusively owned staging using retained parent FDs and original component bytes, without following symlinks.
+    fn reserved_work_composes_writes_size_finalization_and_cleanup() {
+        struct WorkTrace {
+            writes: Fault,
+            fail_at: Option<usize>,
+            report_only: bool,
+        }
+        impl Hooks for WorkTrace {
+            fn before(&mut self, op: Op) -> Result<(), Errno> {
+                let index = self.writes.seen.len();
+                self.writes.before(op)?;
+                if self.fail_at == Some(index) {
+                    return Err(Errno::IO);
+                }
+                Ok(())
+            }
+            fn write(&mut self, fd: BorrowedFd<'_>, bytes: &[u8]) -> Result<usize, Errno> {
+                if self.report_only {
+                    return Ok(bytes.len());
+                }
+                self.writes.write(fd, bytes)
+            }
+        }
+        let state = state(0o700, 0o000, 0o777);
+        let plan = RestorePlan::all(&state, RestorePlanLimits::default()).unwrap();
+        let limits = RestoreLimits {
+            entries: 4,
+            directory_fds: 4,
+            payload_bytes: 7,
+            cleanup_work: 8,
+            ..RestoreLimits::default()
+        };
+        let restore_traced = |limits, fail_at, report_only| {
+            let temp = Temp::new(0o700);
+            let mut trace = WorkTrace {
+                writes: Fault {
+                    short: true,
+                    interrupt: true,
+                    ..Fault::default()
+                },
+                fail_at,
+                report_only,
+            };
+            let outcome = restore_with(
+                &plan,
+                &temp.0,
+                b"dest",
+                &Cancellation::default(),
+                limits,
+                &mut trace,
+            );
+            if matches!(&outcome, RestoreOutcome::Unpublished(_)) {
+                assert_eq!(stdfs::read_dir(&temp.0).unwrap().count(), 0);
+            }
+            (outcome, trace.writes.seen)
+        };
+
+        let (outcome, rejected) = restore_traced(
+            RestoreLimits {
+                cleanup_work: limits.cleanup_work - 1,
+                ..limits
+            },
+            None,
+            false,
+        );
+        assert!(matches!(outcome, RestoreOutcome::Unpublished(e) if e.cause == Cause::Limit));
+        assert!(!rejected.contains(&Op::CreateOuter));
+
+        let (outcome, published) = restore_traced(limits, None, false);
+        assert!(matches!(outcome, RestoreOutcome::Published(_)));
+        let file = published
+            .iter()
+            .position(|op| *op == Op::CreateFile)
+            .unwrap();
+        let write_and_verify = [
+            Op::CreateFile,
+            Op::Write, // Interrupted
+            Op::Write,
+            Op::Write,
+            Op::Write,
+            Op::Write,
+            Op::AclRemove,
+            Op::AclCheck,
+            Op::Chmod,
+            Op::SetTime,
+            Op::Stat,
+            Op::CreateLink,
+        ];
+        assert_eq!(
+            &published[file..file + write_and_verify.len()],
+            &write_and_verify
+        );
+        let link_verified = published.iter().position(|op| *op == Op::ReadLink).unwrap();
+        let directory_finalization = [
+            Op::AclRemove,
+            Op::AclCheck,
+            Op::AclRemove,
+            Op::AclCheck,
+            Op::Chmod,
+            Op::SetTime,
+            Op::Stat,
+        ];
+        let root_finalization = link_verified + 1 + directory_finalization.len();
+        let receipt_stat = root_finalization + directory_finalization.len();
+        assert_eq!(
+            &published[link_verified + 1..root_finalization],
+            &directory_finalization
+        );
+        assert_eq!(
+            &published[root_finalization..receipt_stat],
+            &directory_finalization
+        );
+        assert_eq!(&published[receipt_stat..], &[Op::Stat, Op::Publish]);
+
+        // Report the selected slice as written while leaving the on-disk file
+        // empty. The native size comparison stops before the next entry.
+        let (outcome, size_mismatch) = restore_traced(limits, None, true);
+        assert!(matches!(outcome, RestoreOutcome::Unpublished(e)
+            if e.cause == Cause::Fidelity && e.cleanup.attempted == 5
+                && e.cleanup.failures == 0 && !e.cleanup.budget_exhausted));
+        assert_eq!(
+            &size_mismatch[file..],
+            &[
+                Op::CreateFile,
+                Op::Write,
+                Op::AclRemove,
+                Op::AclCheck,
+                Op::Chmod,
+                Op::SetTime,
+                Op::Stat,
+                Op::CleanupMode,
+                Op::CleanupMode,
+                Op::CleanupUnlink,
+                Op::CleanupUnlink,
+                Op::CleanupUnlink,
+            ],
+        );
+
+        let (outcome, cleaned) = restore_traced(limits, Some(receipt_stat), false);
+        assert!(matches!(outcome, RestoreOutcome::Unpublished(e)
+            if e.cause == Cause::Syscall(Errno::IO) && e.cleanup.attempted == 6
+                && e.cleanup.failures == 0 && !e.cleanup.budget_exhausted));
+        assert_eq!(&cleaned[..=receipt_stat], &published[..=receipt_stat]);
+        assert_eq!(
+            &cleaned[receipt_stat + 1..],
+            &[
+                Op::CleanupMode,
+                Op::CleanupMode,
+                Op::CleanupUnlink,
+                Op::CleanupUnlink,
+                Op::CleanupUnlink,
+                Op::CleanupUnlink,
+            ],
+        );
+    }
+
     #[test]
     //= docs/parsing-requirements.md#restore-011
     //= type=test

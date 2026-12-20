@@ -18,6 +18,7 @@ pub(crate) mod checked_read;
 pub(crate) mod evidence_accounting;
 pub(crate) mod evidence_metadata;
 pub mod frontend_ack;
+pub mod frontend_controller;
 pub mod frontend_dispatch;
 pub mod frontend_retry;
 pub(crate) mod local_read;
