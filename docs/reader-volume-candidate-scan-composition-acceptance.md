@@ -4,7 +4,7 @@ Status: implementation, strict focused composition proof, focused reader tests,
 Duvet trace, formatting, strict Clippy, and independent implementation review
 pass. The candidate-scan milestone is now enforced by the assurance gate;
 full `cargo xtask ci` passes on `aarch64-macos` (Verus 2,047/3,183/1,371,
-zero errors). Hosted verification remains pending.
+zero errors). Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -157,7 +157,7 @@ their existing separate proofs.
       composition and scoped native evidence.
 - [x] The `reader-volume-candidate-scan` milestone is enabled as a scoped
       assurance gate with the reviewed proof and test mappings.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Local implementation evidence
 

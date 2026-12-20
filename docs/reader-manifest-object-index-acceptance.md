@@ -1,7 +1,7 @@
 # Reader Manifest-Object Index Projection Acceptance
 
 **Status:** Local implementation, tests, Verus proof, Duvet trace, and
-independent reviews passed. Hosted Linux assurance and Duvet Pages are pending.
+independent reviews passed. Hosted Linux assurance and Duvet Pages pass in [run 42382568637](https://github.com/ajrudzitis/duplinaut/actions/runs/42382568637).
 
 ## Goal and scope
 

@@ -2,7 +2,7 @@
 
 Status: implementation and independent review passed. Strict focused proof,
 focused tests, trace, formatting, and strict Clippy passed; full workspace CI
-and hosted gates remain pending.
+and hosted Linux assurance and Duvet Pages pass in [run 42389031856](https://github.com/ajrudzitis/duplinaut/actions/runs/42389031856).
 
 ## Goal and scope
 

@@ -5,7 +5,7 @@ tests, targeted Duvet queries/full trace, formatting, strict Clippy, and full
 local `cargo xtask ci` pass at exact-source receipt SHA-256
 `314798423dee202e877f291ce39b954858e9528b5d35edce19107b8f16567ea4`
 (Verus 2,047/3,183/1,371, zero errors). The native-attendance gate is enabled.
-Hosted Linux/Pages checks remain pending.
+Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -132,7 +132,7 @@ remain trusted upstream boundaries.
 - [x] The focused test, formatting, strict Clippy, targeted Duvet queries,
       full trace, full core tests, and full `cargo xtask ci` pass with the
       exact-source receipt recorded above.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 Acceptance establishes only the single AES-128 symmetric Full-volume profile
 described here. It does not close the complete AES or OpenPGP compatibility

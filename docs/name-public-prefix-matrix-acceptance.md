@@ -3,7 +3,7 @@
 **Status:** Specification and implementation/test independently reviewed. The
 12-row public matrix, 24 prefix near-misses, Duvet links, formatting, strict
 Clippy, full workspace tests, and local full `cargo xtask ci` pass. Hosted Linux
-assurance and Duvet Pages publication remain pending.
+assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -102,4 +102,4 @@ obligation; those broader assurance items remain open.
 - [x] Focused/full tests, Duvet queries/trace, formatting, strict Clippy, and
       local `cargo xtask ci` pass.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

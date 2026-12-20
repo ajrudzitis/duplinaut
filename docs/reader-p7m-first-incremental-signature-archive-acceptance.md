@@ -152,4 +152,4 @@ reader/controller refinement, or a formal reader proof.
 - [x] Focused/full core tests, targeted Duvet queries/full trace, formatting,
       strict Clippy, and local `cargo xtask ci` pass.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

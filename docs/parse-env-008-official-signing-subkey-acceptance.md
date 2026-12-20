@@ -5,7 +5,7 @@ core/workspace tests, targeted Duvet queries/full trace, formatting, strict
 Clippy, and full local `cargo xtask ci` pass at exact-source receipt SHA-256
 `450797a2c83bc6a0a99533fa85e19785673f1f515c70a6c3a3a3787f104d6fb3`
 (Verus 2,047/3,183/1,371, zero errors). The narrow native-attendance gate is
-enabled. Hosted Linux/Pages checks remain pending.
+enabled. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -135,7 +135,7 @@ filesystem publication, or complete reader/controller refinement.
       approves enabling that gate.
 - [x] Focused and full core tests, formatting, strict Clippy, and full
       `cargo xtask ci` pass with the exact-source receipt recorded above.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 Acceptance applies only to this one official Ed25519 signing-subkey Full
 snapshot profile. It does not close the broader signing-subkey or crypto

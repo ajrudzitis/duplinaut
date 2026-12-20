@@ -154,4 +154,4 @@ reader proof.
       and strict Clippy pass.
 - [x] Local pinned `cargo xtask ci` passes.
 - [x] Independent implementation/test review passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

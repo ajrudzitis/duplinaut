@@ -110,7 +110,7 @@ refinement, or a formal reader proof.
 - [x] Full local `cargo xtask ci` passes with 2,047, 3,183, and 1,329 verified
       declarations and zero errors; Duvet, strict Clippy, formatting, and
       workspace tests pass.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Current local evidence
 

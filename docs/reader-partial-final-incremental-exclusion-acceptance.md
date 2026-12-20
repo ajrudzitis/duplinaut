@@ -1,7 +1,7 @@
 # Official Plain Reader Partial Final-Incremental Manifest Acceptance
 
 **Status:** Implementation and independent review passed. Full local
-`cargo xtask ci` passed. Hosted Linux assurance and Duvet Pages remain pending.
+`cargo xtask ci` passed. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -133,4 +133,4 @@ refinement, or a formal reader proof.
       strict Clippy, and diff checks pass.
 - [x] Independent implementation/test review passes.
 - [x] Full local `cargo xtask ci` passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

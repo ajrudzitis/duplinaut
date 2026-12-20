@@ -1,8 +1,7 @@
 # Official Plain Reader Partial-Incremental Exclusion Acceptance
 
 **Status:** The bounded fixture test and local scoped verification pass.
-Independent implementation review, full local `cargo xtask ci`, and hosted
-Linux assurance/Pages remain pending.
+Independent implementation review, full local `cargo xtask ci`, and hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -112,7 +111,7 @@ claim and adds no Verus proof obligation.
 - [x] Full local `cargo xtask ci` passes with 2,047, 3,183, and 1,329 verified
       declarations and zero errors; Duvet, strict Clippy, formatting, and
       workspace tests pass.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Current local evidence
 

@@ -1,7 +1,7 @@
 # Official Plain Reader PKCS#7 Full-Signature Archive Acceptance
 
 **Status:** Implementation and independent review passed. Full local
-`cargo xtask ci` passed. Hosted Linux assurance and Duvet Pages remain pending.
+`cargo xtask ci` passed. Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -152,4 +152,4 @@ claim that duplicity signature archives are unnecessary in other operations.
       and strict Clippy pass.
 - [x] Independent implementation/test review passes.
 - [x] Full local `cargo xtask ci` passes.
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).

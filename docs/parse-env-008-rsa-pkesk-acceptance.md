@@ -6,8 +6,8 @@ The narrow native-attendance gate is enabled. The focused test, targeted
 queries, full Duvet trace, formatting, and strict Clippy pass. Full local CI
 pass locally at exact-source receipt SHA-256
 `69b862b4775eb420880da2ec6a8d332b51936f809f550d84d715e08c7a77008e`
-(Verus 2,047/3,183/1,371, zero errors). Hosted Linux/Pages checks remain
-pending.
+(Verus 2,047/3,183/1,371, zero errors). Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
+
 
 ## Goal and scope
 
@@ -154,7 +154,7 @@ formal proof.
       exact-source receipt recorded above.
 - [x] Independent implementation review accepts the fixture provenance,
       oracle, exact public API path, credentials, evidence, and scope limits.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 No item is accepted until its evidence is recorded here. A passing result
 applies only to the single RSA-2048 Full-volume fixture described above.

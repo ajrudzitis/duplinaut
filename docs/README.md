@@ -2,11 +2,14 @@
 
 [Parsing requirements](parsing-requirements.md) is the canonical normative document. Its immutable heading IDs are Duvet targets; reference provenance distinguishes public format documentation, official-source fallback, and reader policy. It was drafted and independently reviewed before implementation. Unresolved format questions remain implementation holds.
 
-Outstanding hosted acceptance — locally complete milestones still awaiting
-hosted Linux assurance and/or Duvet Pages publication — is tracked in the
-baseline inventory at [docs/evidence/hosted-acceptance.md](evidence/hosted-acceptance.md),
-pinned at commit `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`; those hosted runs
-remain pending.
+Hosted acceptance — locally complete milestones that were awaiting hosted Linux
+assurance and/or Duvet Pages publication — is tracked in the baseline inventory
+at [docs/evidence/hosted-acceptance.md](evidence/hosted-acceptance.md), pinned
+at commit `cac4e6005a4f86b6b0857fd4930175cb2873b2ce`. That inventory has been
+reconciled against the baseline `main` push
+[run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935)
+(Linux x86_64 assurance + Duvet Pages publication); the former pending rows now
+carry their hosted run links.
 
 ## Specification tasks
 

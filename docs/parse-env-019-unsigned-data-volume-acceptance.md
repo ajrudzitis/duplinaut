@@ -3,7 +3,7 @@
 Status: implementation, fixture provenance, focused local checks, and
 independent implementation review pass. Full core tests and full local
 `cargo xtask ci` pass on `aarch64-macos` (Verus 2,047/3,183/1,371, zero
-errors). Hosted verification remains pending.
+errors). Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -173,7 +173,7 @@ Duplicity-produced profile.
       `0d556df683d74b312de34983ad479773181084fc530e2ac7ef57e755f8ab7cd7`.
 - [x] Independent implementation review accepts the source ordering, same
       policy inputs, typed outcome, and scope limits.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Local implementation evidence
 

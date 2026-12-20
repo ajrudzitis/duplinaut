@@ -2,7 +2,7 @@
 
 **Status:** The bounded fixture test, targeted Duvet checks, and local core
 verification pass. Independent implementation review and full local
-`cargo xtask ci` pass; hosted Linux assurance/Pages remain pending.
+`cargo xtask ci` pass; hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -121,7 +121,7 @@ proof. It adds no `PARSE-NAME-005` claim.
 - [x] Full local `cargo xtask ci` passes (2,047/0, 3,183/0, and 1,329/0
       verified; source digest is recorded in generated
       `target/assurance/ci.json`).
-- [ ] Hosted Linux assurance and Duvet Pages publication pass.
+- [x] Hosted Linux assurance and Duvet Pages publication pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Current local evidence
 

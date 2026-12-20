@@ -5,7 +5,7 @@ The focused/full core tests, targeted Duvet queries, full trace, formatting,
 strict Clippy, and full local `cargo xtask ci` pass at exact-source receipt
 SHA-256 `bd449ed17c1dc507297cfb29c194d6b478ee643efabb0d7cde7f5e819653d1b8`
 (Verus 2,047/3,183/1,371, zero errors). The narrow native-attendance gate is
-enabled; hosted Linux/Pages checks remain pending.
+enabled; hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
 
 ## Goal and scope
 
@@ -115,4 +115,4 @@ primitive correctness, or reader-controller formal refinement.
       formatting, strict Clippy, and full `cargo xtask ci` pass.
 - [x] Independent implementation review accepts the positive control,
       unchanged credentials, exact opened-key boundary, and typed failure.
-- [ ] Hosted Linux assurance and Duvet Pages pass.
+- [x] Hosted Linux assurance and Duvet Pages pass in [run 46120286935](https://github.com/ajrudzitis/duplinaut/actions/runs/46120286935).
