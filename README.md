@@ -116,7 +116,7 @@ The detailed milestone and evidence history remains available in [docs/milestone
 7. **Complete restoration and frontend controller assurance.**
    **Tracking:** [issue #8](https://github.com/ajrudzitis/duplinaut/issues/8).
    **Status:** Selection and publication have production-linked proofs. Native restore now checks the exact earlier parent-FD slot and binds completed writes to the observed file size. A Linux regression covers reservation through reverse finalization and cleanup. The frontend delegates frozen-preview confirmation, invalidation, retry lockout, and typed result retention to proved helpers. `restore-selection` and `restore-ui-controller` remain gated for their helper scopes. `linux-restoration` stays ungated while full syscall refinement remains deferred. The [assurance plan](docs/restore-controller-assurance-plan.md) records the five slices and the Linux ACL evidence.
-   **Finish condition:** Record hosted Linux assurance with successful named-user ACL attendance and independent review of the updated composition. The [Linux restore boundaries](docs/restore-linux.md) document the kernel and filesystem assumptions.
+   **Finish condition:** Hosted Linux assurance passed for `88ce55b`, including the exact named-user ACL test with the required UID mappings. Independent review of the updated composition is pending. The [Linux restore boundaries](docs/restore-linux.md) document the kernel and filesystem assumptions. [Hosted receipt](https://github.com/ajrudzitis/duplinaut/actions/runs/50602626067)
 
 ## Scope boundaries
 

@@ -27,8 +27,10 @@ The former README backlog is retained below with subsequent acceptance closeouts
 The `restore-selection` and `restore-ui-controller` gates cover their proved
 helper scopes. `linux-restoration` stays `gate = false` and `proved = false`
 while full native controller and syscall refinement remains deferred.
-The prior Linux job logged a passing named-user ACL test. The current workflow
-records UID mappings and requires exact, successful ACL attendance. See the
+The macOS checks and hosted Linux assurance passed for `88ce55b`.
+The hosted run passed the native composition regression and the exact
+named-user ACL test with the required UID mappings. Independent review of
+this commit is pending. See the
 [per-slice evidence and revision-specific receipts](restore-controller-assurance-plan.md#5-gates-and-acceptance-receipts).
 
 ## Backlog and milestones
@@ -315,7 +317,7 @@ Tasks are checked only when their stated evidence passes. Each completed step ge
 - [x] Accept active-restore output failure with both stdout and stderr unavailable: `q` cancels the exact Execute token, the redraw fails on closed stdout, and the `/dev/full` fallback report also fails while the typed `Unpublished(Cancelled)` result is retained. Scoped implementation review is recorded in [PR #1](https://github.com/ajrudzitis/duplinaut/pull/1#issuecomment-7083596033); post-merge Linux assurance and Duvet Pages passed in [run 46114285480](https://github.com/ajrudzitis/duplinaut/actions/runs/46114285480). See the [both-sinks acceptance plan](tui-both-sinks-output-failure-acceptance.md).
 - [ ] Resolve input-PTY hangup handling in [issue #2](https://github.com/ajrudzitis/duplinaut/issues/2): closing the input PTY master hangs the browser (pinned crossterm 0.29 reports only POLLHUP after the slave hangup). No safe cancellation, worker join, or result retention is demonstrated for that scenario. This is deferred outside the completed bounded browsing/restoration scope; it is not accepted event-loop coverage.
 - [ ] Complete restoration and frontend controller assurance (workstream 7) and live S3 frontend acceptance (workstream 4); no other release-blocking event-loop case remains for this item.
-- [ ] Record hosted Linux assurance and independent review for the production composition of the five workstream 7 slices. See the [assurance plan and receipts](restore-controller-assurance-plan.md#5-gates-and-acceptance-receipts).
+- [ ] Record independent review for the production composition of the five workstream 7 slices. See the [assurance plan and receipts](restore-controller-assurance-plan.md#5-gates-and-acceptance-receipts).
 - [ ] Pass the supported official-producer compatibility matrix.
 - [x] Batch full-CI assurance replay by package: each package is listed and tested once, and every gated exact test must appear as `... ok`. Full macOS CI passes with the exact-name checks preserved; the xtask suite passes 20/20.
 - [x] **Create GitHub Actions for builds and formal methods:** install pinned tools, check generated parsers, run Verus, enforce Duvet coverage/snapshot gates, and run native/official-fixture tests on pull requests and pushes; retain reports and verification evidence as artifacts. The hosted assurance gate and first GitHub Pages publication both passed. See [workflow validation](docs/github-actions.md).

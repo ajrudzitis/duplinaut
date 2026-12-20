@@ -285,7 +285,24 @@ The prior review identified the composition gaps addressed here.
 [Linux job log](https://github.com/ajrudzitis/duplinaut/actions/runs/50584371434/job/156084272578) ·
 [Prior PR review](https://github.com/ajrudzitis/duplinaut/pull/11#pullrequestreview-6428472973)
 
-The new Linux-gated code requires hosted verification. The final Linux
-receipt and independent review of this composition are pending. The workflow
-retains PR Duvet reports as artifacts and publishes Pages after a successful
-push to `main`.
+The composition commit `88ce55b` passed macOS doctor, fresh no-cheating
+verification (2,047 / 3,183 / 1,405 checks, zero errors), Duvet trace,
+formatting, strict Clippy, and the core and TUI test run (537 passed, two
+ignored). The verification receipt records source SHA-256
+`7519f20100cc7e380cfb9046b0e8303ca9301e53c83891de4ce3fd53f5c5b0da`.
+The macOS build excludes the Linux-gated modules.
+
+Both push and PR hosted Linux `cargo xtask ci` runs passed for `88ce55b`
+with the same source digest.
+Verus reported 2,047 / 3,183 / 1,456 checks with zero errors.
+`reserved_work_composes_writes_size_finalization_and_cleanup` passed.
+The dedicated ACL receipt recorded effective UID 1001, named ACL UID 1002,
+and the UID mapping `0 0 4294967295`.
+`inherited_acl_is_removed_before_widened_final_permissions` ran by exact
+name with one pass, zero failures and zero ignored tests.
+[Push Linux job](https://github.com/ajrudzitis/duplinaut/actions/runs/50602626067/job/156140784807) ·
+[PR Linux job](https://github.com/ajrudzitis/duplinaut/actions/runs/50602629623/job/156140795004) ·
+[PR assurance logs and Duvet reports](https://github.com/ajrudzitis/duplinaut/actions/runs/50602629623/artifacts/17357672251)
+
+Independent review of the updated composition is pending. The workflow
+publishes Duvet Pages after a successful push to `main`.
