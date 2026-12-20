@@ -17,6 +17,10 @@ pub(crate) mod catalog_accounting;
 pub(crate) mod checked_read;
 pub(crate) mod evidence_accounting;
 pub(crate) mod evidence_metadata;
+pub mod frontend_ack;
+pub mod frontend_controller;
+pub mod frontend_dispatch;
+pub mod frontend_retry;
 pub(crate) mod local_read;
 pub(crate) mod multipart_empty_volume;
 pub(crate) mod multipart_finish;
@@ -32,6 +36,7 @@ pub(crate) mod reader_volume_scan;
 pub(crate) mod restore_acl;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_budget;
+pub(crate) mod restore_build;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_cleanup;
 #[cfg(target_os = "linux")]
@@ -39,9 +44,17 @@ pub(crate) mod restore_file_size;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_finalize;
 #[cfg(target_os = "linux")]
+pub(crate) mod restore_finalize_fold;
+#[cfg(target_os = "linux")]
+pub(crate) mod restore_journal;
+#[cfg(target_os = "linux")]
+pub(crate) mod restore_parent;
+pub(crate) mod restore_plan_accounting;
+#[cfg(target_os = "linux")]
 pub(crate) mod restore_publication;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_publication_attempt;
+pub(crate) mod restore_selection;
 #[cfg(target_os = "linux")]
 pub(crate) mod restore_staging;
 #[cfg(target_os = "linux")]

@@ -22,6 +22,21 @@ pub(crate) fn file_size_matches(expected: u64, observed: Option<u64>) -> (matche
     }
 }
 
+//= docs/parsing-requirements.md#restore-017
+//= type=implementation
+//# Before publication the backend MUST verify each created entry's supported type, ordinary permissions and exact mtime, and each regular file's complete size, against the restore plan.
+pub(crate) fn completed_file_size_matches(
+    expected: u64,
+    completed: Option<u64>,
+    observed: Option<u64>,
+) -> (matches: bool)
+    ensures
+        matches == (file_size_matches_model(expected, completed)
+            && file_size_matches_model(expected, observed)),
+{
+    file_size_matches(expected, completed) && file_size_matches(expected, observed)
+}
+
 }
 
 #[cfg(test)]
